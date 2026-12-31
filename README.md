@@ -42,14 +42,20 @@ cards:
 
 The time buttons are remembered separately on each device.
 
+The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
+integration, so they apply on all devices and when no dashboard is open. *Configure* only has the
+setup: probes, phones, the gateway and the polling interval.
+
 ## How it behaves
+
+These are the defaults. The gear can change the temperatures and times.
 
 | | |
 |---|---|
 | **A cook starts** | when you arm an alarm or press Start cook; when a meat probe with an armed alarm passes 100 °F; or when an ambient probe passes 120 °F. You get no notification |
 | **Its start time** | can be moved earlier or later, on the card or with the *Start time* entity. During a cook the chart begins there, unless you pick another time range |
 | **It asks first** | when a meat probe with no armed alarm passes 100 °F, whether or not a cook is running |
-| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after 2 hours of hearing nothing |
+| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after 2 hours of hearing nothing. Automatic starts and ends can each be turned off |
 | **It never ends** | because meat is still cold, or during an outage of less than 2 hours |
 | **Ending a cook** | disarms every alarm and keeps the targets. If it ends by itself, or you end it from one alert while other alarms are armed, you get a notification with *Undo* |
 | **Undo** | brings back the cook, its start time and its alarms. It's also on the card, for 12 hours or until the next cook |
@@ -57,21 +63,38 @@ The time buttons are remembered separately on each device.
 | **Setting a target** | arms the alarm, for one probe or for all meat probes |
 | **A meat alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
-| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. |
+| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Meat and smoker alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a meat target |
-| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 10 minutes in a row past it by less. Its reminders stop when the temperature is back in range |
+| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row past it by less. Its reminders stop when the temperature is back in range |
 | **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
 | **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
-| **Critical alerts** | are off by default. Turn them on to have triggered temperature alarms sound through silent mode and Focus. A probe's maximum has its own choice, under *Change probe* |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
 
-The reminders, the "almost done" alert and each ambient alarm's window and time can be changed
-on the Cook Manager and probe device pages.
+### Alerts
+
+Each kind of alert can be **Off**, **Regular** or **Critical**. Regular follows the phone's own
+sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb. Everything
+starts as Regular, except "too hot for the probe", which is Critical and can be set for each probe.
+
+Turning off "Cook ended" only hides that message. Cooks still end by themselves unless you turn
+that off too, and the card still has *Undo*.
+
+Each phone has an *Alerts to …* switch on the Cook Manager device, so automations can change who
+gets alerts. The card warns you when every phone is off.
+
+### Meat presets
+
+Pick a cut or doneness under a meat probe to set its target. You can add your own behind the gear.
+The built-in ones are finished temperatures: doneness from
+[ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe minimums
+from [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
+and higher ones that are usual for barbecue cuts. Rare to medium steak is below the 145 °F that
+FoodSafety.gov advises.
 
 ### Lost contact
 
-Every time a probe with an armed alarm stops reporting, you get an alert. *Dropout alerts* on the
-card, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose the mode that
+Every time a probe with an armed alarm stops reporting, you get an alert. *Lost contact* behind the
+card's gear, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose the mode that
 the probe is set to in the ThermoWorks app:
 
 | Mode | Reports at a steady temperature | Alerts after | Failed reports allowed |
@@ -87,7 +110,8 @@ like another mode, it suggests that one, but never switches by itself. If the so
 less often than every 30 seconds, the extra time is added.
 
 If the gateway stops reporting, you get one alert about that instead of one for each probe. The
-same goes for all probes going silent at once when there is no gateway sensor.
+same goes for all probes going silent at once when there is no gateway sensor. Cook Manager works
+out how long to wait from how often the gateway reports, or you can enter a time.
 
 ### Automations
 
@@ -118,6 +142,8 @@ data:
   reading, so Cook Manager goes by when it was measured.
 - **Everything is unavailable:** ThermoWorks' request limit may have run out. Each download
   of ThermoWorks' diagnostics uses a request.
+- **The dashboard says "Configuration error" after a restart:** the page was opened before Cook
+  Manager had started. Refresh it.
 - **Readings arrive late:** the diagnostics from Cook Manager's ⋮ menu include a log of recent
   updates for each probe, with when each reading was saved, when the probe was last seen and
   when the update arrived. It starts again when Cook Manager or Home Assistant restarts.
@@ -125,5 +151,5 @@ data:
 
 ## Development
 
-`engine.py` has all the cooking logic and no Home Assistant imports, so tests simulate
-whole cooks. Run `pip install -r requirements-test.txt`, then `pytest` and `ruff check .`.
+`engine.py` has all the cooking logic, `settings.py` every setting, and neither has
+Home Assistant imports, so tests simulate whole cooks. Run `pip install -r requirements-test.txt`, then `pytest` and `ruff check .`.

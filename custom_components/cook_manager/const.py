@@ -3,7 +3,7 @@
 from homeassistant.const import Platform
 
 DOMAIN = "cook_manager"
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 SUBENTRY_PROBE = "probe"
 
 PLATFORMS = [
@@ -24,7 +24,8 @@ CONF_TEMPERATURE = "temperature_entity"
 CONF_ROLE = "role"
 CONF_COLOR = "color"
 CONF_LIMIT = "max_temperature"  # saved in °F, or None for no limit
-CONF_LIMIT_CRITICAL = "limit_critical"
+CONF_LIMIT_ALERT = "limit_alert"
+SIGNAL_SETTINGS = f"{DOMAIN}_settings"  # the settings changed, or Cook Manager started or stopped
 
 # How often the source should poll. ThermoWorks' free plan allows 4 requests a minute and
 # 3,000 a day; this uses 2,880. Changing it here is enough: the texts take it from here.

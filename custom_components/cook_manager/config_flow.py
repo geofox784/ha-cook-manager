@@ -25,7 +25,7 @@ from .const import (
     CONF_COLOR,
     CONF_GATEWAY,
     CONF_LIMIT,
-    CONF_LIMIT_CRITICAL,
+    CONF_LIMIT_ALERT,
     CONF_NOTIFY,
     CONF_POLLING,
     CONF_PROBES,
@@ -35,6 +35,7 @@ from .const import (
     SUBENTRY_PROBE,
 )
 from .engine import Role
+from .settings import Level
 
 _TEMPERATURE = {"domain": "sensor", "device_class": "temperature"}
 
@@ -68,7 +69,12 @@ def _limit_fields(hass: HomeAssistant) -> dict[Any, Any]:
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
-        vol.Required(CONF_LIMIT_CRITICAL, default=False): selector.BooleanSelector(),
+        vol.Required(CONF_LIMIT_ALERT, default=Level.CRITICAL.value): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[level.value for level in Level], translation_key=CONF_LIMIT_ALERT,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
     }
 
 
@@ -87,7 +93,7 @@ def _saved_limit(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, A
         limit = round(TemperatureConverter.convert(
             limit, hass.config.units.temperature_unit, UnitOfTemperature.FAHRENHEIT
         ), 1)
-    return {CONF_LIMIT: limit, CONF_LIMIT_CRITICAL: user_input[CONF_LIMIT_CRITICAL]}
+    return {CONF_LIMIT: limit, CONF_LIMIT_ALERT: user_input[CONF_LIMIT_ALERT]}
 
 
 class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
