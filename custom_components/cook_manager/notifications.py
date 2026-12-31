@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, callback
 
-from .const import CONF_NOTIFY, FREE_REQUESTS_PER_DAY
-from .engine import EndReason, Kind, Mode, Notify
+from .const import CONF_NOTIFY
+from .engine import EndReason, Kind, Notify
 
 if TYPE_CHECKING:
     from .manager import Manager
@@ -25,12 +25,11 @@ _ICONS = {
     Kind.PROBE_SILENT: "mdi:signal-off",
     Kind.GATEWAY_SILENT: "mdi:router-wireless-off",
     Kind.COOK_ENDED: "mdi:grill-outline",
-    Kind.FAST_REMINDER: "mdi:timer-alert-outline",
 }
 _REASONS = {
     EndReason.COLD: "All probes have cooled down.",
     EndReason.PUT_AWAY: "The probes have stopped reporting.",
-    EndReason.ALARMS_OFF: "All high alarms are off.",
+    EndReason.ALARMS_OFF: "All high alarms are disarmed.",
     EndReason.OUTAGE: "Nothing has been heard for two hours.",
 }
 
@@ -89,19 +88,20 @@ class Notifications:
         engine = manager.engine
         name = manager.probe_name(note.probe_id) if note.probe_id else ""
         cook = str(engine.cook_id)
+        end = [("ENDCOOK", cook, "End Cook")] if engine.active else []
         show = manager.format_temperature
         match note.kind:
             case Kind.HIGH_ALARM:
                 return (
                     f"{name} is at {show(note.value)}",
                     f"It reached its {show(note.target)} target.",
-                    [("ENDCOOK", cook, "End Cook")],
+                    end,
                 )
             case Kind.LOW_ALARM:
                 return (
                     f"{name} dropped to {show(note.value)}",
                     f"It fell to its {show(note.target)} low alarm.",
-                    [("ENDCOOK", cook, "End Cook")],
+                    end,
                 )
             case Kind.HOT_NO_ALARM:
                 assert note.probe_id
@@ -109,10 +109,10 @@ class Notifications:
                 token = f"{note.probe_id}_{probe.episode}"
                 return (
                     f"{name} is heating up",
-                    f"It's at {show(note.value)}. Would you like to set a high alarm at "
-                    f"{show(probe.high_target)}, or just start fast updates?",
-                    [("SETALARM", token, "Set High Alarm"),
-                     ("FASTUPDATES", token, "Start Fast Updates")],
+                    f"It's at {show(note.value)}. Would you like to arm its high alarm at "
+                    f"{show(probe.high_target)}, or just start a cook?",
+                    [("SETALARM", token, "Arm Alarm"),
+                     ("STARTCOOK", token, "Start Cook")],
                 )
             case Kind.PROBE_SILENT:
                 return (
@@ -132,16 +132,8 @@ class Notifications:
                 assert note.reason
                 return (
                     "End of cook detected",
-                    f"{_REASONS[note.reason]} Switching to slow polling.",
+                    _REASONS[note.reason],
                     [("RESUME", cook, "Resume Cooking")],
-                )
-            case Kind.FAST_REMINDER:
-                hours = FREE_REQUESTS_PER_DAY * manager.entry.options[Mode.FAST] / 3600
-                return (
-                    "Still on fast polling",
-                    "It's been six hours. On ThermoWorks' free plan, a day's requests last about "
-                    f"{hours:.0f} hours at this speed.",
-                    [("MEDIUM", cook, "Switch to Medium"), ("SLOW", cook, "Switch to Slow")],
                 )
 
     @callback
@@ -159,13 +151,11 @@ class Notifications:
             manager.apply(engine.end(now))
         elif verb == "RESUME" and this_cook and not engine.active:
             manager.apply(engine.start(now))
-        elif verb in ("MEDIUM", "SLOW") and this_cook and engine.mode is Mode.FAST:
-            manager.apply(engine.set_mode(Mode(verb.lower()), now))
-        elif verb in ("SETALARM", "FASTUPDATES") and len(token) == 2:
+        elif verb in ("SETALARM", "STARTCOOK") and len(token) == 2:
             probe = engine.probes.get(token[0])
-            if not probe or str(probe.episode) != token[1] or probe.start_armed:
+            if not probe or str(probe.episode) != token[1] or probe.start_ready:
                 _LOGGER.debug("Ignoring an old notification button")
-            elif verb == "SETALARM" and not probe.high_enabled:
-                manager.apply(engine.set_high(probe.id, now, enabled=True))
-            elif verb == "FASTUPDATES" and not engine.active:
+            elif verb == "SETALARM" and not probe.high_armed:
+                manager.apply(engine.set_high(probe.id, now, armed=True))
+            elif verb == "STARTCOOK" and not engine.active:
                 manager.apply(engine.start(now))

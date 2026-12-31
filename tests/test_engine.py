@@ -8,11 +8,9 @@ from custom_components.cook_manager.engine import (
     EndReason,
     Engine,
     Kind,
-    Mode,
     Notify,
     Probe,
     Role,
-    SetPolling,
 )
 
 T0 = 1_800_000_000.0
@@ -109,6 +107,18 @@ def test_restart_does_not_repeat_an_alarm():
     assert new.run(5, red=152).notes == []
 
 
+def test_alarms_saved_by_0_1_1_are_kept():
+    old = {"high_target": 150.0, "low_target": 225.0, "low_enabled": False, "low_armed": True}
+    e = Sim(Probe("a"), Probe("b")).e
+    e.load({"cook": {"active": True, "started": T0, "mode": "fast", "fast_told": False}, "probes": {
+        "a": old | {"high_enabled": True, "high_armed": False, "start_armed": False},
+        "b": old | {"high_enabled": False, "high_armed": True, "start_armed": True},
+    }})
+    a, b = e.probes.values()
+    assert e.active and (a.high_armed, a.high_ready, a.start_ready) == (True, False, False)
+    assert (b.high_armed, b.high_ready, b.low_armed, b.low_ready) == (False, True, False, True)
+
+
 def test_stale_and_repeated_readings_ignored():
     s = Sim().alarm(target=150).run(5, red=140)
     assert s.e.sample("red", 200, s.t - 1000, s.t) == []
@@ -118,19 +128,17 @@ def test_stale_and_repeated_readings_ignored():
     assert s.e.probes["red"].value == 140
 
 
-def test_single_spike_ignored_but_real_jump_accepted():
-    s = Sim().alarm(target=203).run(5, red=150).run(0.5, red=250).run(5, red=150)
-    assert s.notes == []
-    s.run(2, red=210)
-    assert s.kinds() == [Kind.HIGH_ALARM]
+def test_big_jump_is_believed_at_once():
+    s = Sim().alarm(target=203).run(5, red=60).run(0.5, red=210)
+    assert s.kinds() == [Kind.HIGH_ALARM] and s.e.probes["red"].value == 210
 
 
-def test_fast_climb_is_never_stuck_behind_the_glitch_filter():
-    s = Sim().alarm(target=203).run(5, red=60).run(4, red=ramp(60, 210, 2))
-    assert s.kinds() == [Kind.HIGH_ALARM]
+def test_same_temperature_again_is_a_new_reading():
+    s = Sim().alarm(target=203).run(30, red=150)
+    assert s.e.probes["red"].last == s.t and s.notes == []
 
 
-def test_disabled_alarm_and_muted_probe():
+def test_disarmed_alarm_and_muted_probe():
     s = Sim(Probe("red", notify=False)).alarm(target=150).run(20, red=ramp(140, 160, 10))
     s.e.set_high("red", s.t, False)
     s.run(1, red=140).run(1, red=160)
@@ -146,6 +154,15 @@ def test_ambient_low_alarm_waits_until_smoker_is_hot():
     assert s.kinds() == [Kind.LOW_ALARM]
 
 
+def test_alarms_work_without_a_cook():
+    s = Sim(Probe("pit", Role.AMBIENT)).run(5, pit=250)
+    s.alarm("pit", 275)
+    s.e.set_low("pit", True, 225)
+    s.e.active = False
+    s.run(5, pit=280).run(5, pit=220)
+    assert not s.e.active and s.kinds() == [Kind.HIGH_ALARM, Kind.LOW_ALARM]
+
+
 def test_meat_has_no_low_alarm():
     s = Sim()
     s.e.set_low("red", True, 150)
@@ -155,9 +172,9 @@ def test_meat_has_no_low_alarm():
 
 # Starting
 
-def test_enabling_alarm_starts_cook_in_fast():
+def test_arming_alarm_starts_cook():
     e = Sim().e
-    assert SetPolling(Mode.FAST) in e.set_high("red", T0, True)
+    e.set_high("red", T0, True)
     assert e.active
 
 
@@ -168,9 +185,9 @@ def test_hot_meat_without_alarm_asks_once():
     assert s.kinds() == [Kind.HOT_NO_ALARM] * 2
 
 
-def test_alarm_left_on_starts_next_cook():
+def test_alarm_left_armed_starts_next_cook():
     s = Sim().alarm(target=150).run(30, red=ramp(40, 151, 30)).run(40)
-    assert not s.e.active and s.e.probes["red"].high_enabled
+    assert not s.e.active and s.e.probes["red"].high_armed
     s.run(60, red=40)
     assert not s.e.active
     s.run(20, red=ramp(40, 120, 20))
@@ -192,9 +209,9 @@ def test_cold_brisket_does_not_end_the_cook():
 
 def test_cools_down_and_ends_keeping_alarm():
     s = Sim().alarm(target=203).run(60, red=ramp(40, 160, 60)).run(20, red=ramp(160, 70, 10))
-    assert not s.e.active and s.e.mode is Mode.SLOW
+    assert not s.e.active
     assert s.notes[-1].reason is EndReason.COLD
-    assert s.e.probes["red"].high_enabled
+    assert s.e.probes["red"].high_armed
 
 
 def test_probe_put_in_charger_ends_the_cook():
@@ -241,7 +258,7 @@ def test_silent_probe_warns_and_recovers():
     assert s.kinds() == [Kind.PROBE_SILENT] * 2
 
 
-def test_turning_alarms_off_ends_after_grace_only_if_one_was_used():
+def test_disarming_alarms_ends_after_grace_only_if_one_was_used():
     s = Sim().alarm().run(5, red=150)
     s.e.set_high("red", s.t, False)
     s.run(4, red=150)
@@ -253,34 +270,19 @@ def test_turning_alarms_off_ends_after_grace_only_if_one_was_used():
     assert s.run(60, red=150).e.active
 
 
-def test_manual_end_turns_alarms_off_keeps_targets_and_is_silent():
+def test_manual_end_disarms_alarms_keeps_targets_and_is_silent():
     s = Sim().alarm(target=195).run(5, red=150)
     s.take(s.e.end(s.t))
     p = s.e.probes["red"]
-    assert not s.e.active and not p.high_enabled and p.high_target == 195
+    assert not s.e.active and not p.high_armed and p.high_target == 195
     assert s.run(30, red=150).notes == []
 
 
-def test_resume_leaves_alarms_off():
+def test_resume_leaves_alarms_disarmed():
     s = Sim().alarm().run(5, red=150)
     s.take(s.e.end(s.t))
     s.take(s.e.start(s.t))
-    assert s.e.active and s.e.mode is Mode.FAST and not s.e.probes["red"].high_enabled
-
-
-# Polling
-
-def test_fast_reminder_and_medium_during_cook():
-    s = Sim().alarm().run(6 * 60 - 1, red=150)
-    assert s.notes == []
-    s.run(10, red=150)
-    assert s.kinds() == [Kind.FAST_REMINDER] and s.e.mode is Mode.FAST
-    s.e.set_mode(Mode.MEDIUM, s.t)
-    s.run(7 * 60, red=150)
-    assert s.e.active and len(s.notes) == 1
-    s.e.set_mode(Mode.FAST, s.t)
-    s.run(6 * 60 + 1, red=150)
-    assert s.kinds() == [Kind.FAST_REMINDER] * 2
+    assert s.e.active and not s.e.probes["red"].high_armed
 
 
 # Master target

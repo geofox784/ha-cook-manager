@@ -42,9 +42,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .status b { display: block; font-size: 20px; font-weight: 600; line-height: 1.25; }
 .status span { color: var(--secondary-text-color); font-size: 14px; }
 .warn { color: var(--error-color) !important; }
-.seg { display: flex; background: var(--secondary-background-color); border-radius: 12px; padding: 3px; }
-.seg button { min-height: 42px; padding: 0 14px; border-radius: 9px; flex: 1 0 auto; font-size: 14px; }
-.seg button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
 .main { min-height: 48px; padding: 0 20px; border-radius: 12px; font-weight: 600; background: var(--primary-color); color: var(--text-primary-color, #fff); }
 .main.end { background: var(--secondary-background-color); color: var(--primary-text-color); }
 .main.sure { background: var(--error-color); color: #fff; }
@@ -85,7 +82,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .foot div { display: flex; align-items: center; gap: 6px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
 @container (max-width: 480px) {
-  .seg { order: 3; flex: 1 1 100%; }
   .foot > * { flex: 1 1 100%; }
   .foot .bell { flex: 1; }
 }
@@ -167,11 +163,6 @@ class CookManagerCard extends HTMLElement {
     const ui = this._ui = { probes: {}, steppers: [] };
     ui.title = el("b"); ui.sub = el("span");
     ui.main = el("button", { className: "main", onclick: () => this._startOrEnd() });
-    ui.modes = {};
-    const seg = hub.polling_mode && el("div", { className: "seg", role: "group", ariaLabel: "Polling" },
-      ...[["fast", "Fast"], ["medium", "Medium"], ["slow", "Slow"]].map(([mode, label]) =>
-        ui.modes[mode] = el("button", { textContent: label, onclick: () => this._call(hub.polling_mode, "select_option", { option: mode }) })));
-
     ui.idle = el("div", { className: "idle" }, "Not in use:");
     const tiles = probes.map((p) => this._buildProbe(p));
     ui.windows = {};
@@ -200,7 +191,7 @@ class CookManagerCard extends HTMLElement {
       el("button", { className: "apply", textContent: "Apply", onclick: () => this._call(hub.apply_to_all, "press") })));
 
     root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {},
-      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, ui.sub), seg, ui.main),
+      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, ui.sub), ui.main),
       el("div", { className: "body" },
         el("div", { className: "probes" }, ...tiles, ui.idle),
         el("div", { className: "charts" }, windows, ...charts)),
@@ -267,13 +258,11 @@ class CookManagerCard extends HTMLElement {
     const start = Date.parse(this._state(hub.cook_started)?.state);
     setText(ui.title, active ? "Cooking" : "No cook running");
     const lost = active && hub.gateway_connected && this._state(hub.gateway_connected)?.state === "off";
-    setText(ui.sub, lost ? "No contact with the gateway" : active && start ? duration(Date.now() - start) : "Turn on an alarm or press Start");
+    setText(ui.sub, lost ? "No contact with the gateway" : active && start ? duration(Date.now() - start) : "Arm an alarm or press Start cook");
     ui.sub.classList.toggle("warn", !!lost);
     if (!active && this._sure) { clearTimeout(this._sure); this._sure = null; }
     setText(ui.main, !active ? "Start cook" : this._sure ? "Tap again to end" : "End cook");
     ui.main.classList.toggle("end", active); ui.main.classList.toggle("sure", !!this._sure);
-    const mode = this._state(hub.polling_mode)?.state;
-    for (const [m, b] of Object.entries(ui.modes)) b.ariaPressed = String(m === mode);
     for (const [w, b] of Object.entries(ui.windows)) b.ariaPressed = String(w === String(this._minutes));
     ui.critical.ariaPressed = String(this._on(hub.critical_alerts));
     setText(ui.criticalText, this._on(hub.critical_alerts) ? "Alarms sound even when silenced" : "Alarms respect silent mode");
@@ -298,8 +287,8 @@ class CookManagerCard extends HTMLElement {
       for (const a of t.alarms) {
         const on = this._on(a.sw);
         a.bell.ariaPressed = String(on);
-        a.bell.firstChild.setAttribute("icon", on ? "mdi:bell-ring" : "mdi:bell-off-outline");
-        setText(a.text, `${a.label} ${on ? "on" : "off"}`);
+        a.bell.firstChild.setAttribute("icon", on ? "mdi:bell" : "mdi:bell-off-outline");
+        setText(a.text, `${a.label} ${on ? "armed" : "disarmed"}`);
       }
     }
     ui.idle.hidden = !idle;
@@ -422,5 +411,5 @@ const register = () => {
 register();
 window.customCards ??= [];
 if (!window.customCards.some((c) => c.type === "cook-manager-card")) {
-  window.customCards.push({ type: "cook-manager-card", name: "Cook Manager", description: "Probes, alarms, polling and charts for a cook." });
+  window.customCards.push({ type: "cook-manager-card", name: "Cook Manager", description: "Probes, alarms and charts for a cook." });
 }

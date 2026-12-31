@@ -13,11 +13,13 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .const import DOMAIN, PLATFORMS, VERSION
+from .const import DOMAIN, ISSUE_POLLING, PLATFORMS, VERSION
 from .manager import CookManagerEntry, Manager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -53,9 +55,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             hass.config.units.temperature_unit,
             UnitOfTemperature.FAHRENHEIT,
         )
-        enable = True if call.data[ATTR_ENABLE] else None
+        armed = True if call.data[ATTR_ENABLE] else None
         for probe_id in probe_ids:
-            manager.apply(manager.engine.set_high(probe_id, manager.now(), enable, target))
+            manager.apply(manager.engine.set_high(probe_id, manager.now(), armed, target))
 
     hass.services.async_register(
         DOMAIN, "set_target", set_target,
@@ -70,6 +72,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> bool:
     """Start Cook Manager."""
+    registry = er.async_get(hass)
+    old = registry.async_get_entity_id("select", DOMAIN, f"{entry.entry_id}_polling_mode")
+    if old:  # the polling modes of 0.1.0 and 0.1.1
+        registry.async_remove(old)
     entry.runtime_data = manager = Manager(hass, entry)
     await manager.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -90,4 +96,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: CookManagerEntry) -> bo
 
 async def async_remove_entry(hass: HomeAssistant, entry: CookManagerEntry) -> None:
     """Delete saved data."""
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_POLLING)
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()

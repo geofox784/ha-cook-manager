@@ -19,7 +19,6 @@ async def async_get_config_entry_diagnostics(
     return {
         "options": {k: v for k, v in entry.options.items() if k != CONF_NOTIFY},
         "phones": len(entry.options.get(CONF_NOTIFY, [])),
-        "polling_mode": manager.polling_mode,
         "engine": manager.engine.dump(),
         "probes": {
             p.id: {

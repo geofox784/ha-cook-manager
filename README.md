@@ -41,29 +41,23 @@ The time buttons are remembered separately on each device.
 
 | | |
 |---|---|
-| **A cook starts** | when you turn on a high alarm or press Start; when a probe with its alarm on passes 100 °F; or when an ambient probe passes 100 °F |
-| **It asks first** | when a meat probe with no alarm passes 100 °F |
-| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 5 minutes after the last high alarm is turned off; or after 2 hours of hearing nothing |
+| **A cook starts** | when you arm a high alarm or press Start cook; when a probe with an armed alarm passes 100 °F; or when an ambient probe passes 100 °F |
+| **It asks first** | when a meat probe with no armed alarm passes 100 °F and no cook is running |
+| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 5 minutes after the last high alarm is disarmed; or after 2 hours of hearing nothing |
 | **It never ends** | because meat is still cold, or during a gateway outage of less than 2 hours |
-| **End Cook** | turns alarms off, keeps targets, and switches to slow polling |
-| **Ending by itself** | leaves alarms on, so a mistake can't silence one |
-| **An alarm sounds** | once each time a current reading reaches its target, even if that happened during an outage or restart. Moving the target past the reading doesn't set it off |
-| **Low alarms** | are only for ambient probes, only during a cook, and wait until the probe has been above the target |
-| **Critical alerts** | are off by default. Turn them on to have temperature alarms sound through silent mode and Focus |
+| **End Cook** | disarms the alarms and keeps their targets |
+| **Ending by itself** | leaves alarms armed, so a mistake can't silence one |
+| **An armed alarm triggers** | once each time a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Moving the target past the reading doesn't trigger it |
+| **Low alarms** | are only for ambient probes, and wait until the probe has been above the target |
+| **Critical alerts** | are off by default. Turn them on to have triggered temperature alarms sound through silent mode and Focus |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
 
 ### Polling
 
-| Mode | Default | Requests a day |
-|---|---|---|
-| Fast | 30 s | 2,880 |
-| Medium | 60 s | 1,440 |
-| Slow | 300 s | 288 |
-
-ThermoWorks' free plan allows 4 requests a minute and 3,000 a day. Change the intervals under
-**Configure**. If you choose a Fast interval that would use up a day's requests, you get a
-reminder after six hours. ThermoWorks Cloud reloads whenever its interval changes, so its
-sensors briefly become unavailable; Cook Manager ignores that.
+ThermoWorks Cloud should fetch readings every 30 seconds, all the time. That is 2,880 requests
+a day, and ThermoWorks' free plan allows 3,000. Its own default is 30 minutes, so Cook Manager
+adds a warning under **Settings → System → Repairs** whenever the interval isn't 30 seconds.
+Open the warning to correct it in one step. Cook Manager never changes the interval by itself.
 
 ### Set several probes at once
 
@@ -78,8 +72,8 @@ data:
 
 - **A probe says "Not reporting":** its reading is too old. Sources often keep showing the last
   reading, so Cook Manager goes by when it was measured.
-- **Everything is unavailable:** ThermoWorks' request limit may have run out. The polling mode
-  you chose is applied when it's back. Each download of ThermoWorks' diagnostics uses a request.
+- **Everything is unavailable:** ThermoWorks' request limit may have run out. Each download
+  of ThermoWorks' diagnostics uses a request.
 - **Readings arrive late:** the diagnostics from Cook Manager's ⋮ menu include a log of recent
   updates for each probe, with when each reading was saved, when the probe was last seen and
   when the update arrived. It starts again when Cook Manager or Home Assistant restarts.

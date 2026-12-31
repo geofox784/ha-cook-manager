@@ -1,7 +1,7 @@
 """Cooking logic. No Home Assistant imports, so whole cooks can be simulated in tests.
 
 Feed it readings (`sample`), a clock (`tick`) and user changes (`set_*`, `start`, `end`).
-Every call returns the effects the caller should carry out. Temperatures are in
+Every call returns the notifications the caller should send. Temperatures are in
 Fahrenheit and times are Unix seconds throughout.
 """
 
@@ -18,11 +18,8 @@ COLD = 80.0  # a probe below this has finished
 COLD_FOR = 5 * 60
 SILENT_END = 30 * 60  # probe put away: silent this long while the gateway is fine
 OUTAGE_END = 2 * 3600  # nothing at all heard for this long
-NO_ALARM_END = 5 * 60  # grace period after the last high alarm is turned off
+NO_ALARM_END = 5 * 60  # grace period after the last high alarm is disarmed
 HYSTERESIS = 2.0
-SPIKE = 30.0  # a meat reading can't really change this much within SPIKE_GAP
-SPIKE_GAP = 120.0  # further apart than this, it could have
-FAST_REMINDER = 6 * 3600
 
 ROR_WINDOW = 10 * 60
 ROR_MIN_SPAN = 4 * 60
@@ -36,14 +33,6 @@ class Role(StrEnum):
     AMBIENT = "ambient"
 
 
-class Mode(StrEnum):
-    """Polling modes."""
-
-    FAST = "fast"
-    MEDIUM = "medium"
-    SLOW = "slow"
-
-
 class Kind(StrEnum):
     """Things worth telling the user about."""
 
@@ -53,7 +42,6 @@ class Kind(StrEnum):
     PROBE_SILENT = "probe_silent"
     GATEWAY_SILENT = "gateway_silent"
     COOK_ENDED = "cook_ended"
-    FAST_REMINDER = "fast_reminder"
 
 
 class EndReason(StrEnum):
@@ -77,24 +65,20 @@ class Notify:
     reason: EndReason | None = None
 
 
-@dataclass(frozen=True)
-class SetPolling:
-    """Change how often the source polls."""
-
-    mode: Mode
-
-
-type Effect = Notify | SetPolling
-
 _PROBE_SAVED = (
-    "in_use", "notify", "high_enabled", "high_target", "high_armed",
-    "low_enabled", "low_target", "low_armed", "value", "last", "start_armed",
+    "in_use", "notify", "high_armed", "high_target", "high_ready",
+    "low_armed", "low_target", "low_ready", "value", "last", "start_ready",
     "seen_in_cook", "hot_in_cook", "cold_since", "silent_told", "episode",
 )
 _COOK_SAVED = (
-    "active", "started", "cook_id", "alarm_used", "alarms_off_since", "mode",
-    "fast_since", "fast_told", "gateway_told", "critical", "master_target",
+    "active", "started", "cook_id", "alarm_used", "alarms_off_since",
+    "gateway_told", "critical", "master_target",
 )
+# Versions 0.1.0 and 0.1.1 saved these under other names, two of which now mean something else
+_RENAMED = {
+    "high_enabled": "high_armed", "high_armed": "high_ready",
+    "low_enabled": "low_armed", "low_armed": "low_ready", "start_armed": "start_ready",
+}
 
 
 @dataclass
@@ -105,22 +89,21 @@ class Probe:
     role: Role = Role.MEAT
     in_use: bool = True
     notify: bool = True
-    high_enabled: bool = False
+    high_armed: bool = False
     high_target: float = 203.0
-    high_armed: bool = True
-    low_enabled: bool = False
-    low_target: float = 200.0
+    high_ready: bool = True
     low_armed: bool = False
+    low_target: float = 200.0
+    low_ready: bool = False
     value: float | None = None
     last: float | None = None  # when `value` was measured
-    start_armed: bool = True
+    start_ready: bool = True
     seen_in_cook: bool = False
     hot_in_cook: bool = False
     cold_since: float | None = None
     silent_told: bool = False
     episode: int = 0  # counts times it got hot, so old notifications can be told apart
     stale_after: float = 180.0
-    jumped: bool = False  # the last reading was held back as a possible glitch
     history: deque[tuple[float, float]] = field(default_factory=deque)
 
     def age(self, now: float) -> float | None:
@@ -164,10 +147,6 @@ class Engine:
         self.cook_id = 0
         self.alarm_used = False
         self.alarms_off_since: float | None = None
-        self.mode = Mode.SLOW
-        self.fast_since: float | None = None
-        self.fast_told = False
-        self.remind_fast = True  # whether fast polling can use up a daily allowance
         self.gateway_told = False
         self.critical = False
         self.master_target = 203.0
@@ -189,8 +168,9 @@ class Engine:
         for key in _COOK_SAVED:
             if key in data.get("cook", {}):
                 setattr(self, key, data["cook"][key])
-        self.mode = Mode(self.mode)
         for probe_id, saved in data.get("probes", {}).items():
+            if "high_enabled" in saved:
+                saved = {_RENAMED.get(key, key): value for key, value in saved.items()}
             if probe := self.probes.get(probe_id):
                 for key in _PROBE_SAVED:
                     if key in saved:
@@ -198,7 +178,7 @@ class Engine:
 
     # Readings
 
-    def sample(self, probe_id: str, value: float, at: float, now: float) -> list[Effect]:
+    def sample(self, probe_id: str, value: float, at: float, now: float) -> list[Notify]:
         """Take a reading measured at `at`. Old and repeated readings are ignored."""
         p = self.probes[probe_id]
         at = min(at, now)
@@ -206,20 +186,8 @@ class Engine:
             return []
 
         gap = None if p.last is None else at - p.last
-        if (
-            p.role is Role.MEAT
-            and p.value is not None
-            and gap is not None
-            and gap <= SPIKE_GAP
-            and abs(value - p.value) > SPIKE
-            and not p.jumped
-        ):
-            # A glitch lasts one reading, so believe a jump only once a second one shows it
-            p.jumped = True
-            return []
-        if p.jumped or (gap is not None and gap > p.stale_after):
-            p.history.clear()  # a slope across a jump or a gap means nothing
-        p.jumped = False
+        if gap is not None and gap > p.stale_after:
+            p.history.clear()  # a slope across a gap means nothing
 
         p.value, p.last, p.silent_told = value, at, False
         p.history.append((at, value))
@@ -228,12 +196,12 @@ class Engine:
 
         if not p.in_use:
             return []
-        effects = self._check_start(p, now)
+        notes = self._check_start(p, now)
         if self.active:
             p.seen_in_cook = True
             p.hot_in_cook = p.hot_in_cook or value >= HOT
             p.cold_since = (p.cold_since or at) if value < COLD else None
-        return effects + self._check_alarms(p)
+        return notes + self._check_alarms(p)
 
     def gateway_seen(self, at: float) -> None:
         """Record when the gateway last reported."""
@@ -249,65 +217,57 @@ class Engine:
             and now - self.gateway_last <= self.gateway_stale_after
         )
 
-    def _check_start(self, p: Probe, now: float) -> list[Effect]:
+    def _check_start(self, p: Probe, now: float) -> list[Notify]:
         assert p.value is not None
         if p.value < REARM:
-            p.start_armed = True
-        if p.value < HOT or not p.start_armed:
+            p.start_ready = True
+        if p.value < HOT or not p.start_ready:
             return []
-        p.start_armed = False
+        p.start_ready = False
         p.episode += 1
         if self.active:
             return []
-        if p.role is Role.MEAT and not p.high_enabled:
+        if p.role is Role.MEAT and not p.high_armed:
             return [Notify(Kind.HOT_NO_ALARM, p.id, p.value)] if p.notify else []
         return self.start(now)
 
-    def _check_alarms(self, p: Probe) -> list[Effect]:
-        """Sound each alarm once, when a fresh reading is past the target while armed.
+    def _check_alarms(self, p: Probe) -> list[Notify]:
+        """Trigger each armed alarm once, when a fresh reading is past the target.
 
-        "Armed" means the probe has been on the safe side of this target since the alarm
-        was set or last sounded. It is saved, so an alarm reached during an outage or a
-        restart still sounds, while moving a target past the reading doesn't.
+        It has to be "ready", which means the probe has been on the safe side of this target
+        since the alarm was set or last triggered. That is saved, so an alarm reached during an
+        outage or a restart still triggers, while moving a target past the reading doesn't.
         """
         assert p.value is not None
-        effects: list[Effect] = []
+        notes: list[Notify] = []
         if p.value >= p.high_target:
-            if p.high_armed and p.high_enabled:
-                effects.append(Notify(Kind.HIGH_ALARM, p.id, p.value, p.high_target))
-            p.high_armed = False
+            if p.high_ready and p.high_armed:
+                notes.append(Notify(Kind.HIGH_ALARM, p.id, p.value, p.high_target))
+            p.high_ready = False
         elif p.value <= p.high_target - HYSTERESIS:
-            p.high_armed = True
+            p.high_ready = True
         if p.role is Role.AMBIENT:
             if p.value <= p.low_target:
-                if p.low_armed and p.low_enabled and self.active:
-                    effects.append(Notify(Kind.LOW_ALARM, p.id, p.value, p.low_target))
-                p.low_armed = False
+                if p.low_ready and p.low_armed:
+                    notes.append(Notify(Kind.LOW_ALARM, p.id, p.value, p.low_target))
+                p.low_ready = False
             elif p.value >= p.low_target + HYSTERESIS:
-                p.low_armed = True
-        return effects if p.notify else []
+                p.low_ready = True
+        return notes if p.notify else []
 
     # The clock
 
-    def tick(self, now: float) -> list[Effect]:
+    def tick(self, now: float) -> list[Notify]:
         """Check everything that depends on time passing. Call it every few seconds."""
-        effects: list[Effect] = []
-        if (
-            self.remind_fast
-            and not self.fast_told
-            and self.fast_since is not None  # None unless polling is fast
-            and now - self.fast_since >= FAST_REMINDER
-        ):
-            self.fast_told = True
-            effects.append(Notify(Kind.FAST_REMINDER, age=now - self.fast_since))
+        notes: list[Notify] = []
         if not self.active:
-            return effects
+            return notes
 
         gateway = self.gateway_ok(now)
         if gateway is False and not self.gateway_told:
             self.gateway_told = True
             age = None if self.gateway_last is None else now - self.gateway_last
-            effects.append(Notify(Kind.GATEWAY_SILENT, age=age))
+            notes.append(Notify(Kind.GATEWAY_SILENT, age=age))
         elif gateway:
             self.gateway_told = False
 
@@ -315,14 +275,14 @@ class Engine:
             for p in self._in_cook():
                 if p.notify and not p.fresh(now) and not p.silent_told:
                     p.silent_told = True
-                    effects.append(
+                    notes.append(
                         Notify(Kind.PROBE_SILENT, p.id, p.value, age=p.age(now))
                     )
 
         if reason := self._end_reason(now, gateway):
-            effects += self._finish(now)
-            effects.append(Notify(Kind.COOK_ENDED, reason=reason))
-        return effects
+            self._finish(now)
+            notes.append(Notify(Kind.COOK_ENDED, reason=reason))
+        return notes
 
     def _in_cook(self) -> list[Probe]:
         """Return probes that have reported during this cook, not ones left in a drawer."""
@@ -361,11 +321,11 @@ class Engine:
         return EndReason.PUT_AWAY if put_away else EndReason.COLD
 
     def _any_high_alarm(self) -> bool:
-        return any(p.in_use and p.high_enabled for p in self.probes.values())
+        return any(p.in_use and p.high_armed for p in self.probes.values())
 
     # Cooks
 
-    def start(self, now: float) -> list[Effect]:
+    def start(self, now: float) -> list[Notify]:
         """Start a cook, or resume one that ended too early."""
         if self.active:
             return []
@@ -381,70 +341,62 @@ class Engine:
             p.hot_in_cook = fresh and p.value is not None and p.value >= HOT
             p.cold_since = None
             p.silent_told = False
-        return self.set_mode(Mode.FAST, now)
+        return []
 
-    def end(self, now: float) -> list[Effect]:
-        """End the cook by hand: slow polling, alarms off, targets kept."""
+    def end(self, now: float) -> list[Notify]:
+        """End the cook by hand: alarms disarmed, targets kept."""
         for p in self.probes.values():
-            p.high_enabled = p.low_enabled = False
-        return self._finish(now) if self.active else self.set_mode(Mode.SLOW, now)
+            p.high_armed = p.low_armed = False
+        if self.active:
+            self._finish(now)
+        return []
 
-    def _finish(self, now: float) -> list[Effect]:
+    def _finish(self, now: float) -> None:
         """End the cook but leave alarms alone, so ending wrongly can't silence one."""
         self.active = False
         for p in self.probes.values():
             # If a probe that went quiet comes back hot, that is a cook again
             if not p.fresh(now):
-                p.start_armed = True
-        return self.set_mode(Mode.SLOW, now)
-
-    def set_mode(self, mode: Mode, now: float) -> list[Effect]:
-        """Choose a polling mode. Doesn't affect the cook."""
-        if mode is not Mode.FAST:
-            self.fast_since = None
-        elif self.mode is not Mode.FAST or self.fast_since is None:
-            self.fast_since, self.fast_told = now, False
-        self.mode = mode
-        return [SetPolling(mode)]
+                p.start_ready = True
 
     # Settings
 
     def set_high(
         self, probe_id: str, now: float,
-        enabled: bool | None = None, target: float | None = None,
-    ) -> list[Effect]:
-        """Change a high alarm. Turning one on starts a cook."""
+        armed: bool | None = None, target: float | None = None,
+    ) -> list[Notify]:
+        """Change a high alarm. Arming one starts a cook."""
         p = self.probes[probe_id]
         if target is not None:
             p.high_target = target
-        if enabled is not None:
-            p.high_enabled = enabled
-        p.high_armed = p.value is None or p.value < p.high_target
-        if not (enabled and p.in_use):
+        if armed is not None:
+            p.high_armed = armed
+        p.high_ready = p.value is None or p.value < p.high_target
+        if not (armed and p.in_use):
             return []
         self.alarm_used = True
         return self.start(now)
 
     def set_low(
-        self, probe_id: str, enabled: bool | None = None, target: float | None = None
+        self, probe_id: str, armed: bool | None = None, target: float | None = None
     ) -> None:
         """Change a low alarm. It waits until the probe has been above the target."""
         p = self.probes[probe_id]
         if target is not None:
             p.low_target = target
-        if enabled is not None:
-            p.low_enabled = enabled
-        p.low_armed = p.value is not None and p.value > p.low_target
+        if armed is not None:
+            p.low_armed = armed
+        p.low_ready = p.value is not None and p.value > p.low_target
 
-    def set_in_use(self, probe_id: str, in_use: bool, now: float) -> list[Effect]:
+    def set_in_use(self, probe_id: str, in_use: bool, now: float) -> list[Notify]:
         """Include or leave out a probe."""
         p = self.probes[probe_id]
         p.in_use = in_use
         p.seen_in_cook = in_use and self.active and p.fresh(now)
         p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= HOT
         p.cold_since = None
-        if in_use and p.high_enabled:
-            return self.set_high(probe_id, now, enabled=True)
+        if in_use and p.high_armed:
+            return self.set_high(probe_id, now, armed=True)
         return []
 
     def apply_master(self) -> None:
@@ -452,4 +404,4 @@ class Engine:
         for p in self.probes.values():
             if p.in_use and p.role is Role.MEAT:
                 p.high_target = self.master_target
-                p.high_armed = p.value is None or p.value < p.high_target
+                p.high_ready = p.value is None or p.value < p.high_target

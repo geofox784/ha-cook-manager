@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import logging
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
@@ -29,18 +27,16 @@ from .const import (
     CONF_ROLE,
     CONF_TEMPERATURE,
     DOMAIN,
-    FREE_REQUESTS_PER_DAY,
+    ISSUE_POLLING,
+    POLL_SECONDS,
     SUBENTRY_PROBE,
     THERMOWORKS,
 )
-from .engine import Effect, Engine, Mode, Notify, Probe, Role, SetPolling
+from .engine import Engine, Notify, Probe, Role
 from .notifications import ACTION_EVENT, Notifications
 from .reading_log import ReadingLog
 
-_LOGGER = logging.getLogger(__name__)
-
 TICK = timedelta(seconds=15)
-POLL_RETRY = 60  # seconds between attempts to change the interval
 MIN_STALE = 180.0
 FAHRENHEIT = UnitOfTemperature.FAHRENHEIT
 
@@ -70,7 +66,6 @@ class Manager:
         self.entry = entry
         self.engine = Engine()
         self.engine.has_gateway = CONF_GATEWAY in entry.options
-        self.engine.remind_fast = 86400 / entry.options[Mode.FAST] > FREE_REQUESTS_PER_DAY
         self.notifications = Notifications(self)
         self.hub_device_id = dr.async_get(hass).async_get_or_create(
             config_entry_id=entry.entry_id,
@@ -98,15 +93,11 @@ class Manager:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._listeners: list[Callable[[], None]] = []
         self._interval: float | None = None  # the last known actual polling interval
-        self._wanted: int | None = None  # an interval that hasn't taken effect yet
-        self._tried = 0.0
-        self._poll_lock = asyncio.Lock()
 
     async def async_start(self) -> None:
         """Restore the last session and start listening."""
         if saved := await self._store.async_load():
             self.engine.load(saved)
-            self._wanted = saved.get("wanted_interval")
         entry, options = self.entry, self.entry.options
         entities = list(self._by_entity)
         if entities:
@@ -122,6 +113,8 @@ class Manager:
         entry.async_on_unload(
             self.hass.bus.async_listen(ACTION_EVENT, self.notifications.handle_action)
         )
+        if CONF_POLLING not in options:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_POLLING)
         self._read_others()
         for entity_id in entities:
             self._read(entity_id, self.hass.states.get(entity_id))
@@ -134,10 +127,7 @@ class Manager:
 
     async def async_stop(self) -> None:
         """Save everything."""
-        await self._store.async_save(self._dump())
-
-    def _dump(self) -> dict[str, Any]:
-        return self.engine.dump() | {"wanted_interval": self._wanted}
+        await self._store.async_save(self.engine.dump())
 
     # Helpers
 
@@ -164,18 +154,13 @@ class Manager:
         return lambda: self._listeners.remove(update)
 
     @callback
-    def apply(self, effects: Iterable[Effect] = (), save_in: float = 1) -> None:
-        """Carry out effects, update entities and save."""
-        for effect in effects:
-            if isinstance(effect, Notify):
-                self.hass.async_create_task(self.notifications.async_send(effect))
-            elif isinstance(effect, SetPolling):
-                self._wanted = int(self.entry.options[effect.mode])
-                self._tried = 0
-        self._change_polling()
+    def apply(self, notes: Iterable[Notify] = (), save_in: float = 1) -> None:
+        """Send notifications, update entities and save."""
+        for note in notes:
+            self.hass.async_create_task(self.notifications.async_send(note))
         for update in list(self._listeners):
             update()
-        self._store.async_delay_save(self._dump, save_in)
+        self._store.async_delay_save(self.engine.dump, save_in)
 
     # Readings
 
@@ -200,11 +185,11 @@ class Manager:
         probe_id = self._by_entity[entity_id]
         probe = self.engine.probes[probe_id]
         last = probe.last
-        effects = self.engine.sample(
+        notes = self.engine.sample(
             probe_id, TemperatureConverter.convert(value, unit, FAHRENHEIT), at, self.now()
         )
-        if effects or probe.last != last:
-            self.apply(effects, save_in=1 if effects else 30)
+        if notes or probe.last != last:
+            self.apply(notes, save_in=1 if notes else 30)
 
     @callback
     def _on_other(self, _event: Event) -> None:
@@ -220,24 +205,34 @@ class Manager:
             self.engine.gateway_seen(min(seen, self.now()))
         interval = _number(self.hass.states.get(options.get(CONF_POLLING, "")))
         if interval is not None:
-            if interval != self._interval:
-                self._interval = interval
-                if interval == self._wanted:
-                    self._wanted = None
-                elif self._wanted is None:
-                    # Changed somewhere else; follow it if it's one of ours
-                    for mode in Mode:
-                        if options[mode] == interval and mode is not self.engine.mode:
-                            self.engine.set_mode(mode, self.now())
-                            break
-            elif interval == self._wanted:
-                self._wanted = None
+            self._interval = interval
+            self._check_interval(interval)
 
         for probe_id, sub in self.subentries.items():
             transmit = self._transmit_interval(sub.data[CONF_TEMPERATURE])
             self.engine.probes[probe_id].stale_after = self._stale_after(transmit)
         self.engine.gateway_stale_after = self._stale_after(
             self._transmit_interval(options.get(CONF_GATEWAY, ""))
+        )
+
+    @callback
+    def _check_interval(self, interval: float) -> None:
+        """Warn while the source doesn't poll at the expected interval."""
+        if interval == POLL_SECONDS:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_POLLING)
+            return
+        details = {
+            "entity_id": self.entry.options[CONF_POLLING],
+            "current": f"{interval:g}",
+            "expected": str(POLL_SECONDS),
+        }
+        ir.async_create_issue(
+            self.hass, DOMAIN, ISSUE_POLLING,
+            data=dict(details),
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_POLLING,
+            translation_placeholders=details,
         )
 
     def _stale_after(self, transmit: float) -> float:
@@ -263,8 +258,8 @@ class Manager:
     @callback
     def _on_tick(self, _now: datetime) -> None:
         self._read_others()
-        effects = self.engine.tick(self.now())
-        self.apply(effects, save_in=1 if effects else 300)
+        notes = self.engine.tick(self.now())
+        self.apply(notes, save_in=1 if notes else 300)
 
     @callback
     def _check_missing(self, _event: Event | None = None) -> None:
@@ -286,44 +281,3 @@ class Manager:
                 translation_key="missing_entity",
                 translation_placeholders={"entity_id": entity_id},
             )
-
-    # Polling
-
-    @property
-    def polling_mode(self) -> Mode | None:
-        """Return the polling mode, or None if the interval isn't one of the three."""
-        mode = self.engine.mode
-        if self._wanted is not None or self._interval == self.entry.options[mode]:
-            return mode
-        return None
-
-    @callback
-    def _change_polling(self) -> None:
-        if CONF_POLLING not in self.entry.options:
-            self._wanted = None
-        elif self._wanted is not None and self.now() - self._tried >= POLL_RETRY:
-            self._tried = self.now()
-            self.hass.async_create_task(self._async_change_polling())
-
-    async def _async_change_polling(self) -> None:
-        """Set the interval on the source. Retried until the source shows it.
-
-        ThermoWorks Cloud reloads when this changes, so its entities, including this one,
-        briefly disappear. They stay away if its request limit has run out.
-        """
-        async with self._poll_lock:
-            entity_id = self.entry.options[CONF_POLLING]
-            state = self.hass.states.get(entity_id)
-            wanted = self._wanted
-            if wanted is None or _number(state) is None:
-                return
-            if _number(state) == wanted:
-                self._wanted = None
-                return
-            try:
-                await self.hass.services.async_call(
-                    entity_id.split(".")[0], "set_value",
-                    {"entity_id": entity_id, "value": wanted}, blocking=True,
-                )
-            except Exception as err:
-                _LOGGER.warning("Couldn't set polling to %s s, will retry: %s", wanted, err)

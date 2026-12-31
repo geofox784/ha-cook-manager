@@ -33,7 +33,7 @@ class Kitchen:
         self.gateway_up = True
         self.entry = MockConfigEntry(
             domain=DOMAIN, title="Cook Manager",
-            options={"fast": 15, "medium": 60, "slow": 300, "notify": ["mobile_app_test"],
+            options={"notify": ["mobile_app_test"],
                      "gateway_last_seen": GATEWAY, "polling_interval_entity": POLL},
             subentries_data=[
                 ConfigSubentryData(data={"temperature_entity": e, "role": r, "color": c},
@@ -99,12 +99,11 @@ ACTIVE = "binary_sensor.cook_manager_cook_active"
 
 async def test_alarm_starts_cook_and_notifies(kitchen):
     k = kitchen
-    assert k.state(POLL) == "300.0" and k.state(ACTIVE) == "off"
+    assert k.state(ACTIVE) == "off"
     await k.do("set_value", "number.red_high_target", value=150)
     assert k.state(ACTIVE) == "off"
     await k.do("turn_on", "switch.red_high_alarm")
-    assert k.state(ACTIVE) == "on" and k.state(POLL) == "15.0"
-    assert k.state("select.cook_manager_polling") == "fast"
+    assert k.state(ACTIVE) == "on"
     await k.run(5, red=140)
     await k.run(5, red=151)
     assert k.titles == ["Red is at 151°F"]
@@ -112,7 +111,7 @@ async def test_alarm_starts_cook_and_notifies(kitchen):
     assert data["notification_icon"] == "mdi:thermometer-alert"
     assert data["push"] == {"interruption-level": "time-sensitive"}
     await k.tap("End Cook")
-    assert k.state(ACTIVE) == "off" and k.state(POLL) == "300.0"
+    assert k.state(ACTIVE) == "off"
     assert k.state("switch.red_high_alarm") == "off"
     assert k.state("number.red_high_target") == "150.0"
     assert len(k.phone) == 1
@@ -127,14 +126,6 @@ async def test_real_docked_probe_is_not_current(kitchen):
     await k.run(7)
     assert k.entry.runtime_data.engine.probes[k.entry.runtime_data._by_entity[RED]].value == 40
     assert k.state("binary_sensor.red_connected") == "off" and k.titles == []
-
-
-async def test_reminder_only_if_fast_can_use_up_the_day(kitchen):
-    k = kitchen
-    assert k.entry.runtime_data.engine.remind_fast  # 15 seconds
-    k.hass.config_entries.async_update_entry(k.entry, options={**k.entry.options, "fast": 30})
-    await k.hass.async_block_till_done()
-    assert not k.entry.runtime_data.engine.remind_fast
 
 
 async def test_critical_alerts_are_optional(kitchen):
@@ -152,14 +143,14 @@ async def test_no_alarm_prompt_and_its_buttons(kitchen):
     await k.run(2, red=95)
     await k.run(5, red=101)
     assert k.titles == ["Red is heating up"] and k.state(ACTIVE) == "off"
-    await k.tap("Start Fast Updates")
+    await k.tap("Start Cook")
     assert k.state(ACTIVE) == "on" and k.state("switch.red_high_alarm") == "off"
     await k.do("press", "button.cook_manager_end_cook")
     await k.run(2, red=80)
-    await k.tap("Set High Alarm")  # old notification
+    await k.tap("Arm Alarm")  # old notification
     assert k.state(ACTIVE) == "off"
     await k.run(2, red=102)
-    await k.tap("Set High Alarm")
+    await k.tap("Arm Alarm")
     assert k.state(ACTIVE) == "on" and k.state("switch.red_high_alarm") == "on"
 
 
@@ -185,7 +176,7 @@ async def test_put_away_ends_and_resume(kitchen):
     assert k.titles == ["Red stopped reporting", "End of cook detected"]
     assert k.state(ACTIVE) == "off" and k.state("switch.red_high_alarm") == "on"
     await k.tap("Resume Cooking")
-    assert k.state(ACTIVE) == "on" and k.state(POLL) == "15.0"
+    assert k.state(ACTIVE) == "on"
 
 
 async def test_gateway_outage(kitchen):
@@ -201,38 +192,54 @@ async def test_gateway_outage(kitchen):
 async def test_reload_keeps_cook(kitchen):
     k = kitchen
     await k.do("turn_on", "switch.red_high_alarm")
-    await k.do("select_option", "select.cook_manager_polling", option="medium")
     started = k.state("sensor.cook_manager_cook_started")
     assert await k.hass.config_entries.async_reload(k.entry.entry_id)
     await k.hass.async_block_till_done()
     assert k.state(ACTIVE) == "on" and k.state("sensor.cook_manager_cook_started") == started
-    assert k.state("select.cook_manager_polling") == "medium" and k.state(POLL) == "60.0"
 
 
-async def test_polling_is_retried_when_source_is_down(kitchen):
+def polling_issue(k):
+    return ir.async_get(k.hass).async_get_issue(DOMAIN, "polling_interval")
+
+
+async def test_wrong_interval_warns_and_can_be_fixed(kitchen, hass_client):
     k = kitchen
-    k.hass.states.async_set(POLL, "unavailable")
+    await async_setup_component(k.hass, "repairs", {})
+    issue = polling_issue(k)
+    assert issue.is_fixable and issue.translation_placeholders["current"] == "300"
     await k.do("press", "button.cook_manager_start_cook")
-    assert k.state(POLL) == "unavailable"
-    k.hass.states.async_set(POLL, "300")
-    await k.run(2)
-    assert k.state(POLL) == "15.0"
+    assert k.state(POLL) == "300.0"  # never changed without asking
+    client = await hass_client()
+    r = await client.post("/api/repairs/issues/fix",
+                          json={"handler": DOMAIN, "issue_id": "polling_interval"})
+    flow = await r.json()
+    assert flow["step_id"] == "confirm"
+    assert flow["description_placeholders"] == {
+        "entity_id": POLL, "current": "300", "expected": "30"}
+    r = await client.post(f"/api/repairs/issues/fix/{flow['flow_id']}", json={})
+    assert (await r.json())["type"] == "create_entry"
+    await k.run(1)
+    assert k.state(POLL) == "30.0" and polling_issue(k) is None
+    k.hass.states.async_set(POLL, "unavailable")  # ThermoWorks Cloud reloading
+    await k.run(1)
+    assert polling_issue(k) is None
+    k.hass.states.async_set(POLL, "15")
+    await k.run(1)
+    assert polling_issue(k).translation_placeholders["current"] == "15"
 
 
-async def test_interval_changed_elsewhere(kitchen):
+async def test_old_polling_entity_is_removed(kitchen):
     k = kitchen
-    await k.do("set_value", POLL, value=60)
-    assert k.state("select.cook_manager_polling") == "medium"
-    await k.do("set_value", POLL, value=42)
-    assert k.state("select.cook_manager_polling") == "unknown"
-    await k.run(5)
-    assert k.state(POLL) == "42.0"
+    registry = er.async_get(k.hass)
+    old = registry.async_get_or_create(
+        "select", DOMAIN, f"{k.entry.entry_id}_polling_mode", config_entry=k.entry)
+    assert await k.hass.config_entries.async_reload(k.entry.entry_id)
+    assert registry.async_get(old.entity_id) is None
 
 
 async def test_slow_polling_is_not_called_silence(kitchen):
     k = kitchen
     await k.do("press", "button.cook_manager_start_cook")
-    await k.do("select_option", "select.cook_manager_polling", option="slow")
     for _ in range(6):
         k.temp(RED, 150)
         await k.run(5)
@@ -266,7 +273,8 @@ async def test_set_target_on_chosen_probes(kitchen):
 
 async def test_missing_source_is_reported(kitchen):
     k = kitchen
-    issues = {i[1] for i in ir.async_get(k.hass).issues if i[0] == DOMAIN}
+    issues = {i[1] for i in ir.async_get(k.hass).issues
+              if i[0] == DOMAIN and i[1].startswith("missing_")}
     pit = next(s.subentry_id for s in k.entry.subentries.values() if s.title == "Pit")
     assert f"missing_{pit}" in issues and len(issues) == 2  # and the gateway, not yet seen
 
@@ -289,10 +297,10 @@ async def test_add_change_and_configure(kitchen):
     assert k.hass.states.get("switch.blue_in_use")
     r = await flows.options.async_init(k.entry.entry_id)
     r = await flows.options.async_configure(
-        r["flow_id"], {"notify": [], "fast": 30, "medium": 60, "slow": 300})
+        r["flow_id"], {"notify": []})
     assert r["type"] == "create_entry"
     await k.hass.async_block_till_done()
-    assert k.hass.states.get("select.cook_manager_polling").state == "unavailable"
+    assert polling_issue(k) is None  # there is no interval to check any more
 
 
 async def test_reading_log(hass, freezer):
