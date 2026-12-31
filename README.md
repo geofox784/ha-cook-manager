@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/cook_manager/brand/dark_logo@2x.png">
+  <img src="custom_components/cook_manager/brand/logo@2x.png" alt="Cook Manager" width="300">
+</picture>
+
 # Cook Manager for Home Assistant
 
 > [!WARNING]
