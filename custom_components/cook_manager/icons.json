@@ -30,11 +30,6 @@
         "default": "mdi:thermometer-low"
       }
     },
-    "select": {
-      "polling_mode": {
-        "default": "mdi:timer-sync-outline"
-      }
-    },
     "sensor": {
       "cook_started": {
         "default": "mdi:clock-start"
@@ -51,10 +46,16 @@
         "default": "mdi:thermometer-probe"
       },
       "high_alarm": {
-        "default": "mdi:bell-outline"
+        "default": "mdi:bell-off-outline",
+        "state": {
+          "on": "mdi:bell"
+        }
       },
       "low_alarm": {
-        "default": "mdi:bell-outline"
+        "default": "mdi:bell-off-outline",
+        "state": {
+          "on": "mdi:bell"
+        }
       },
       "notifications": {
         "default": "mdi:cellphone-message"

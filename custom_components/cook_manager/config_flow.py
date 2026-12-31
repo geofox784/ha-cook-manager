@@ -28,7 +28,6 @@ from .const import (
     CONF_PROBES,
     CONF_ROLE,
     CONF_TEMPERATURE,
-    DEFAULT_INTERVALS,
     DOMAIN,
     SUBENTRY_PROBE,
 )
@@ -98,7 +97,7 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(
                 title="Cook Manager",
                 data={},
-                options=DEFAULT_INTERVALS | user_input,
+                options=user_input,
                 subentries=probes,
             )
 
@@ -120,7 +119,7 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class CookManagerOptionsFlow(OptionsFlow):
-    """Change phones, gateway and polling."""
+    """Change phones, gateway and the polling interval entity."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -128,16 +127,7 @@ class CookManagerOptionsFlow(OptionsFlow):
         """Show the settings."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        seconds = selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=15, max=3600, step=1, unit_of_measurement="s",
-                mode=selector.NumberSelectorMode.BOX,
-            )
-        )
-        schema = vol.Schema({
-            **_connections(self.hass),
-            **{vol.Required(k, default=v): seconds for k, v in DEFAULT_INTERVALS.items()},
-        })
+        schema = vol.Schema(_connections(self.hass))
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options),

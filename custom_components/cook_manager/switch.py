@@ -11,17 +11,17 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .engine import Effect, Engine, Probe, Role
+from .engine import Engine, Notify, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager
 
 
-def _set_low(engine: Engine, probe: Probe, on: bool, now: float) -> list[Effect]:
-    engine.set_low(probe.id, enabled=on)
+def _set_low(engine: Engine, probe: Probe, on: bool, now: float) -> list[Notify]:
+    engine.set_low(probe.id, armed=on)
     return []
 
 
-def _set_notify(engine: Engine, probe: Probe, on: bool, now: float) -> list[Effect]:
+def _set_notify(engine: Engine, probe: Probe, on: bool, now: float) -> list[Notify]:
     probe.notify = on
     return []
 
@@ -31,7 +31,7 @@ class ProbeSwitchDescription(SwitchEntityDescription):
     """A probe setting."""
 
     get: Callable[[Probe], bool]
-    set: Callable[[Engine, Probe, bool, float], list[Effect]]
+    set: Callable[[Engine, Probe, bool, float], list[Notify]]
     ambient_only: bool = False
 
 
@@ -43,11 +43,11 @@ PROBE_SWITCHES = (
     ),
     ProbeSwitchDescription(
         key="high_alarm",
-        get=lambda p: p.high_enabled,
-        set=lambda e, p, on, now: e.set_high(p.id, now, enabled=on),
+        get=lambda p: p.high_armed,
+        set=lambda e, p, on, now: e.set_high(p.id, now, armed=on),
     ),
     ProbeSwitchDescription(
-        key="low_alarm", get=lambda p: p.low_enabled, set=_set_low, ambient_only=True
+        key="low_alarm", get=lambda p: p.low_armed, set=_set_low, ambient_only=True
     ),
     ProbeSwitchDescription(
         key="notifications",

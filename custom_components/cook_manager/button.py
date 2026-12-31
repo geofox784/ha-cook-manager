@@ -8,17 +8,17 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .engine import Effect, Engine
+from .engine import Engine, Notify
 from .entity import CookEntity
 from .manager import CookManagerEntry, Manager
 
 
-def _apply_master(engine: Engine, now: float) -> list[Effect]:
+def _apply_master(engine: Engine, now: float) -> list[Notify]:
     engine.apply_master()
     return []
 
 
-BUTTONS: dict[str, Callable[[Engine, float], list[Effect]]] = {
+BUTTONS: dict[str, Callable[[Engine, float], list[Notify]]] = {
     "start_cook": Engine.start,
     "end_cook": Engine.end,
     "apply_to_all": _apply_master,
