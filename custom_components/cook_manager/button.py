@@ -1,4 +1,4 @@
-"""Start, end, and arm every meat probe at the master target."""
+"""Start, end, undo an end, and arm every meat probe at the master target."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from .manager import CookManagerEntry, Manager
 BUTTONS: dict[str, Callable[[Engine, float], list[Notify]]] = {
     "start_cook": Engine.start,
     "end_cook": Engine.end,
+    "undo_end": Engine.undo_end,
     "apply_to_all": Engine.apply_master,
 }
 
@@ -32,7 +33,13 @@ class CookButton(CookEntity, ButtonEntity):
     def __init__(self, manager: Manager, key: str) -> None:
         """Remember what to do."""
         super().__init__(manager, key)
+        self._key = key
         self._press = BUTTONS[key]
+
+    @property
+    def available(self) -> bool:
+        """Return whether there's anything to undo."""
+        return self._key != "undo_end" or self.engine.can_undo(self.manager.now())
 
     async def async_press(self) -> None:
         """Do it."""

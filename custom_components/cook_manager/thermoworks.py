@@ -48,10 +48,14 @@ def _is_channel(entity: er.RegistryEntry) -> bool:
     )
 
 
+def is_rfx_meat(hass: HomeAssistant, entity_id: str) -> bool:
+    """Return whether a sensor belongs to an RFX MEAT."""
+    return _model(hass, er.async_get(hass).async_get(entity_id)) == RFX_MEAT
+
+
 def rated_limit(hass: HomeAssistant, entity_id: str) -> float | None:
     """Return the most a probe can take in °F, if that's known."""
-    entity = er.async_get(hass).async_get(entity_id)
-    return RFX_MEAT_LIMIT if _model(hass, entity) == RFX_MEAT else None
+    return RFX_MEAT_LIMIT if is_rfx_meat(hass, entity_id) else None
 
 
 def sensors_inside(hass: HomeAssistant, entity_id: str) -> list[str]:

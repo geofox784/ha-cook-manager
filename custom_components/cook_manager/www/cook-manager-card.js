@@ -2,6 +2,10 @@
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
 const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--primary-text-color)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
 const STORE = "cook-manager-card-window";
+const COOK_STORE = "cook-manager-card-cook-window";
+/* The dropout modes, for the info window: how often a probe reports at a steady temperature, how
+   long it may be silent, and how many failed reports that allows. Keep in step with engine.py. */
+const MODES = { rfx_1: ["1°", "30 s", "75 s", "0"], rfx_1_5: ["1.5°", "60 s", "2 min", "0"], rfx_3: ["3°", "3 min", "4 min", "0"], custom: ["Custom", "", "Your choice", ""] };
 const NS = "http://www.w3.org/2000/svg";
 
 const el = (tag, props = {}, ...kids) => {
@@ -25,6 +29,8 @@ const num = (state) => {
   const v = state ? parseFloat(state.state) : NaN;
   return Number.isFinite(v) ? v : null;
 };
+const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const save = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not remembered */ } };
 const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const duration = (ms) => {
   const m = Math.max(0, Math.floor(ms / 60000));
@@ -41,6 +47,27 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .status { flex: 1 1 160px; min-width: 0; }
 .status b { display: block; font-size: 20px; font-weight: 600; line-height: 1.25; }
 .status span { color: var(--secondary-text-color); font-size: 14px; }
+.sub { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+.link { min-height: 44px; padding: 0 8px; border-radius: 10px; color: var(--primary-color); font-size: 14px; font-weight: 600; }
+.sub .link { margin: -10px 0 -10px -8px; }
+.sub span { margin-right: 8px; }
+.edit { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.edit input, .drop select, .drop input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
+.hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 14px; color: var(--secondary-text-color); }
+.drop { position: relative; }
+.drop summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--secondary-text-color); }
+.rows { display: grid; gap: 10px; padding-top: 4px; max-width: 600px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
+.row .name { flex: 1 1 90px; }
+.row select { flex: 1 1 280px; min-width: 0; max-width: 340px; }
+.row input { width: 76px; }
+.info { min-width: 44px; min-height: 44px; color: var(--secondary-text-color); }
+.tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 0; width: min(420px, 100%); box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); box-shadow: 0 4px 16px rgba(0,0,0,.25); color: var(--primary-text-color); font-size: 14px; line-height: 1.4; }
+.tip.open { display: block; }
+@media (hover: hover) { .info:hover ~ .tip { display: block; } }
+.tip table { width: 100%; border-collapse: collapse; margin: 0 0 8px; }
+.tip th, .tip td { text-align: left; padding: 4px 6px 4px 0; vertical-align: top; }
+.tip th { font-weight: 600; }
 .warn { color: var(--error-color) !important; }
 .main { min-height: 48px; padding: 0 20px; border-radius: 12px; font-weight: 600; background: var(--primary-color); color: var(--text-primary-color, #fff); }
 .main.end { background: var(--secondary-background-color); color: var(--primary-text-color); }
@@ -98,8 +125,8 @@ class CookManagerCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._history = {};
-    this._minutes = 120;
-    try { this._minutes = JSON.parse(localStorage.getItem(STORE)) ?? 120; } catch { /* keep the default */ }
+    this._minutes = read(STORE) ?? 120;
+    this._cookChoice = read(COOK_STORE); // the time range picked during a cook: { cook, value }
   }
 
   setConfig(config) { this._config = config; }
@@ -120,6 +147,9 @@ class CookManagerCard extends HTMLElement {
     if (!old || old.entities !== hass.entities || old.devices !== hass.devices || !this._ids) this._discover();
     if (old && !Object.values(this._ids.all).some((id) => old.states[id] !== hass.states[id])) return;
     for (const p of this._ids.probes) this._append(p.temperature);
+    const { cook_active: active, start_time: start } = this._ids.hub;
+    // Another start time can need older readings
+    if (old && [active, start].some((id) => old.states[id]?.state !== hass.states[id]?.state)) this._load();
     this._update();
   }
 
@@ -160,8 +190,15 @@ class CookManagerCard extends HTMLElement {
       this._ui = null;
       return;
     }
-    const ui = this._ui = { probes: {}, steppers: [] };
+    const ui = this._ui = { probes: {}, steppers: [], drops: [] };
     ui.title = el("b"); ui.sub = el("span");
+    ui.change = el("button", { className: "link", textContent: "Change", ariaLabel: "Change the start time", onclick: () => this._editStart(ui.edit.hidden) });
+    ui.start = el("input", { type: "datetime-local", ariaLabel: "Start time" });
+    ui.edit = el("div", { className: "edit", hidden: true }, "Started", ui.start,
+      el("button", { className: "link", textContent: "Now", onclick: () => { ui.start.value = this._local(Date.now()); } }),
+      el("button", { className: "link", textContent: "Save", onclick: () => this._saveStart() }),
+      el("button", { className: "link", textContent: "Cancel", onclick: () => this._editStart(false) }));
+    ui.undo = el("button", { className: "link", textContent: "Undo end of cook", onclick: () => this._call(hub.undo_end, "press") });
     ui.main = el("button", { className: "main", onclick: () => this._startOrEnd() });
     ui.idle = el("div", { className: "idle" }, "Not in use:");
     const tiles = probes.map((p) => this._buildProbe(p));
@@ -170,8 +207,8 @@ class CookManagerCard extends HTMLElement {
       ...[["cook", "This cook"], ...WINDOWS].map(([value, label]) => ui.windows[value] = el("button", {
         textContent: label,
         onclick: () => {
-          this._minutes = value;
-          try { localStorage.setItem(STORE, JSON.stringify(value)); } catch { /* not remembered */ }
+          if (this._on(hub.cook_active)) save(COOK_STORE, this._cookChoice = { cook: this._cook(), value });
+          else save(STORE, this._minutes = value);
           this._load(); this._update();
         },
       })));
@@ -191,11 +228,11 @@ class CookManagerCard extends HTMLElement {
       el("button", { className: "apply", textContent: "Apply", onclick: () => this._call(hub.apply_to_all, "press") })));
 
     root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {},
-      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, ui.sub), ui.main),
+      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.edit),
       el("div", { className: "body" },
         el("div", { className: "probes" }, ...tiles, ui.idle),
         el("div", { className: "charts" }, windows, ...charts)),
-      foot));
+      this._buildDrops(probes), foot));
     this._update();
   }
 
@@ -209,15 +246,72 @@ class CookManagerCard extends HTMLElement {
       return el("div", { className: "alarm" }, bell, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`));
     };
     t.temp = el("span", { className: "temp" }); t.rate = el("span", { className: "rate" });
+    t.looks = el("span");
+    t.hint = el("div", { className: "hint", hidden: true }, t.looks, el("button", {
+      className: "link", textContent: "Switch",
+      onclick: () => this._call(p.dropout_alert, "select_option", { option: this._suggested(p) }),
+    }));
     t.tile = el("div", { className: "probe" },
       el("div", { className: "top" }, dot(), el("span", { className: "name", textContent: p.name }),
         el("button", { className: "off", textContent: "Remove", title: "Leave this probe out of the cook", onclick: () => this._call(p.in_use, "turn_off") })),
-      el("button", { className: "read", onclick: () => this._info(p.temperature) }, t.temp, t.rate),
+      el("button", { className: "read", onclick: () => this._info(p.temperature) }, t.temp, t.rate), t.hint,
       alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm"),
       p.low_alarm && alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm"));
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(), p.name);
     this._ui.idle.append(t.chip);
     return t.tile;
+  }
+
+  /* How long each probe may be silent. */
+  _buildDrops(probes) {
+    const rows = probes.filter((p) => p.dropout_alert).map((p) => {
+      const d = { p };
+      d.select = el("select", { ariaLabel: `${p.name} dropout alert`, onchange: () => this._call(p.dropout_alert, "select_option", { option: d.select.value }) });
+      d.input = el("input", { type: "number", inputMode: "decimal", min: 0.5, max: 120, step: 0.25, ariaLabel: `${p.name} dropout time in minutes` });
+      d.input.addEventListener("change", () => {
+        const v = parseFloat(d.input.value);
+        if (v >= 0.5 && v <= 120) this._call(p.dropout_time, "set_value", { value: v });
+        else this._update();
+      });
+      d.custom = el("label", {}, d.input, " min");
+      this._ui.drops.push(d);
+      return el("div", { className: "row" }, el("span", { className: "name", textContent: p.name }), d.select, d.custom);
+    });
+    const tip = el("div", { className: "tip", role: "note" },
+      el("table", {}, el("tr", {}, ...["Mode", "Reports when steady", "Alerts after", "Failed reports allowed"].map((h) => el("th", {}, h))),
+        ...Object.values(MODES).map((m) => el("tr", {}, ...m.map((v) => el("td", {}, v))))),
+      "Choose the mode that the probe is set to in the ThermoWorks app. A probe also reports sooner when its temperature changes. To allow failed reports, use Custom with a longer time. Only probes with an armed alarm alert.");
+    const info = el("button", { className: "info", ariaLabel: "About dropout alerts", onclick: () => tip.classList.toggle("open") }, icon("information-outline"));
+    info.addEventListener("blur", () => tip.classList.remove("open"));
+    return el("details", { className: "drop", hidden: !rows.length }, el("summary", {}, icon("signal-off"), "Dropout alerts"),
+      el("div", { className: "rows drop" }, el("div", { className: "row" }, "Alert when a probe stops reporting", info, tip), ...rows));
+  }
+  _suggested(p) { return this._state(p.dropout_alert)?.attributes.suggested; }
+
+  /* The start time, shown and typed in this device's own time zone. */
+  _local(at) { return new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+  _start() { return Date.parse(this._state(this._ids.hub.start_time)?.state); }
+  _editStart(open) {
+    const ui = this._ui;
+    if (open) ui.start.value = this._local(this._start());
+    ui.edit.hidden = !open;
+  }
+  _saveStart() {
+    const at = Date.parse(this._ui.start.value);
+    if (!Number.isFinite(at)) return;
+    this._call(this._ids.hub.start_time, "set_value", { datetime: new Date(at).toISOString() });
+    this._editStart(false);
+  }
+  _cook() { return this._state(this._ids.hub.cook_active)?.attributes.cook; }
+  /* A cook shows all of itself until another range is picked. Between cooks, the last pick stays. */
+  _range() {
+    if (!this._on(this._ids.hub.cook_active)) return this._minutes;
+    return this._cookChoice?.cook === this._cook() ? this._cookChoice.value : "cook";
+  }
+  _clock(at) {
+    const locale = this._hass.locale;
+    const hour12 = locale?.time_format === "12" ? true : locale?.time_format === "24" ? false : undefined;
+    return new Date(at).toLocaleTimeString(locale?.language, { hour: "numeric", minute: "2-digit", hour12 });
   }
 
   /* Minus, box, plus. Quick taps are added up and sent once. */
@@ -255,15 +349,18 @@ class CookManagerCard extends HTMLElement {
     if (!ui || !this._hass) return;
     const { hub, probes } = this._ids;
     const active = this._on(hub.cook_active);
-    const start = Date.parse(this._state(hub.cook_started)?.state);
+    const start = this._start();
     setText(ui.title, active ? "Cooking" : "No cook running");
     const lost = active && hub.gateway_connected && this._state(hub.gateway_connected)?.state === "off";
-    setText(ui.sub, lost ? "No contact with the gateway" : active && start ? duration(Date.now() - start) : "Set a target or press Start cook");
+    setText(ui.sub, lost ? "No contact with the gateway" : active && start ? `Started ${this._clock(start)} · ${duration(Date.now() - start)}` : "Set a target or press Start cook");
     ui.sub.classList.toggle("warn", !!lost);
+    ui.change.hidden = !active || !start;
+    if (!active) ui.edit.hidden = true;
+    ui.undo.hidden = active || (this._state(hub.undo_end)?.state ?? "unavailable") === "unavailable";
     if (!active && this._sure) { clearTimeout(this._sure); this._sure = null; }
     setText(ui.main, !active ? "Start cook" : this._sure ? "Tap again to end" : "End cook");
     ui.main.classList.toggle("end", active); ui.main.classList.toggle("sure", !!this._sure);
-    for (const [w, b] of Object.entries(ui.windows)) b.ariaPressed = String(w === String(this._minutes));
+    for (const [w, b] of Object.entries(ui.windows)) b.ariaPressed = String(w === String(this._range()));
     ui.critical.ariaPressed = String(this._on(hub.critical_alerts));
     setText(ui.criticalText, this._on(hub.critical_alerts) ? "Alarms sound even when silenced" : "Alarms respect silent mode");
 
@@ -284,6 +381,9 @@ class CookManagerCard extends HTMLElement {
       t.rate.classList.toggle("warn", hot);
       setText(t.rate, hot ? "Too hot for the probe" : !fresh ? (shown == null ? "No reading yet" : "Not reporting")
         : rate == null ? "Working out the rate" : `${rate > 1 ? "▲" : rate < -1 ? "▼" : "▬"} ${Math.abs(rate).toFixed(0)} ${unit}`);
+      const looks = this._suggested(p);
+      t.hint.hidden = !looks;
+      if (looks) setText(t.looks, `Reports like ${MODES[looks][0]} mode`);
       t.tile.classList.toggle("hit", hot || t.alarms.some((a) => this._on(a.triggered)));
       for (const a of t.alarms) {
         const on = this._on(a.sw), ringing = this._on(a.triggered);
@@ -297,14 +397,26 @@ class CookManagerCard extends HTMLElement {
       const v = num(this._state(s.id));
       if (!s.timer && this.shadowRoot.activeElement !== s.input && v != null) s.input.value = Math.round(v);
     }
+    for (const d of ui.drops) {
+      const state = this._state(d.p.dropout_alert);
+      const options = state?.attributes.options ?? [];
+      if (d.select.length !== options.length) {
+        d.select.replaceChildren(...options.map((o) => el("option", { value: o }, this._hass.formatEntityState?.(state, o) ?? o)));
+      }
+      if (this.shadowRoot.activeElement !== d.select) d.select.value = state?.state;
+      d.custom.hidden = state?.state !== "custom";
+      const v = num(this._state(d.p.dropout_time));
+      if (this.shadowRoot.activeElement !== d.input && v != null) d.input.value = v;
+    }
     this._draw();
   }
 
   /* History */
   _from() {
     const now = Date.now();
-    if (this._minutes !== "cook") return now - this._minutes * 60000;
-    const start = Date.parse(this._state(this._ids.hub.cook_started)?.state);
+    const range = this._range();
+    if (range !== "cook") return now - range * 60000;
+    const start = this._start();
     return start ? Math.min(start, now - 600000) : now - 7200000;
   }
   _last(id) { return this._history[id]?.at(-1); }
@@ -365,9 +477,7 @@ class CookManagerCard extends HTMLElement {
         svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v));
     }
     const mins = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360].find((m) => (to - from) / 60000 / m <= W / 85) ?? 720;
-    const locale = this._hass.locale;
-    const hour12 = locale?.time_format === "12" ? true : locale?.time_format === "24" ? false : undefined;
-    const clock = (t) => new Date(t).toLocaleTimeString(locale?.language, { hour: "numeric", minute: "2-digit", hour12 });
+    const clock = (t) => this._clock(t);
     const first = new Date(from); first.setHours(0, 0, 0, 0);
     for (let t = first.getTime(); t <= to; t += mins * 60000) {
       if (t < from || x(t) < L + 24 || x(t) > W - R - 24) continue;

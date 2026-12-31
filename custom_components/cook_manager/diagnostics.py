@@ -24,6 +24,8 @@ async def async_get_config_entry_diagnostics(
             p.id: {
                 **manager.subentries[p.id].data,
                 "age": p.age(now),
+                "connected": manager.engine.connected(p, now),
+                "silent_after": p.silent_after + manager.engine.slow_poll,
                 "stale_after": p.stale_after,
                 "rate": p.rate(now),
                 "history": [(round(t - now), v) for t, v in p.history],

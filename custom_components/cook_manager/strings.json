@@ -65,7 +65,7 @@
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
-            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F.",
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 120 °F.",
             "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. If you leave it empty, an RFX MEAT gets its rated 212 °F (100 °C) and other probes get no alert.",
             "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
           }
@@ -82,7 +82,7 @@
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
-            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F.",
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 120 °F.",
             "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. Leave it empty for no alert. An RFX MEAT is rated for 212 °F (100 °C) inside the meat.",
             "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
           }
@@ -199,6 +199,9 @@
       },
       "apply_to_all": {
         "name": "Apply to all"
+      },
+      "undo_end": {
+        "name": "Undo end of cook"
       }
     },
     "number": {
@@ -228,6 +231,9 @@
       },
       "low_delay": {
         "name": "Low alarm time"
+      },
+      "dropout_time": {
+        "name": "Custom dropout time"
       }
     },
     "sensor": {
@@ -268,6 +274,30 @@
       "almost_done": {
         "name": "Almost done alert"
       }
+    },
+    "datetime": {
+      "start_time": {
+        "name": "Start time"
+      }
+    },
+    "select": {
+      "dropout_alert": {
+        "name": "Dropout alert",
+        "state": {
+          "rfx_1": "ThermoWorks RFX 1° mode (75 s)",
+          "rfx_1_5": "ThermoWorks RFX 1.5° mode (2 min)",
+          "rfx_3": "ThermoWorks RFX 3° mode (4 min)",
+          "custom": "Custom"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "start_time_no_cook": {
+      "message": "Start a cook before changing its start time."
+    },
+    "start_time_future": {
+      "message": "A cook can't start in the future."
     }
   }
 }

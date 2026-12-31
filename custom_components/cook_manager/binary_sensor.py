@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -39,6 +41,11 @@ class CookActive(CookEntity, BinarySensorEntity):
         """Return the state."""
         return self.engine.active
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Tell the dashboard card one cook from the next, as start times can change."""
+        return {"cook": self.engine.cook_id}
+
 
 class GatewayConnected(CookEntity, BinarySensorEntity):
     """Whether the gateway is reporting."""
@@ -52,14 +59,14 @@ class GatewayConnected(CookEntity, BinarySensorEntity):
 
 
 class ProbeConnected(ProbeEntity, BinarySensorEntity):
-    """Whether the probe's reading is current."""
+    """Whether the probe is reporting."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     @property
     def is_on(self) -> bool:
         """Return the state."""
-        return self.probe.fresh(self.manager.now())
+        return self.engine.connected(self.probe, self.manager.now())
 
 
 class _Triggered(ProbeEntity, BinarySensorEntity):
