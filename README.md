@@ -1,5 +1,9 @@
 # Cook Manager for Home Assistant
 
+> [!WARNING]
+> **Pre-alpha: please don't use this yet.** It is still being built and tested. Alarms may not
+> work, and any update may break your setup or change how it behaves.
+
 Alarms, cook sessions, rate of rise and a dashboard card for temperature probes you already
 have in Home Assistant. It was made for ThermoWorks RFX through
 [ThermoWorks Cloud](https://github.com/a2hill/ha-thermoworks-cloud), but works with any
