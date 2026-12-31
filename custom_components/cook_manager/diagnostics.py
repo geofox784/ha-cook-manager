@@ -28,6 +28,7 @@ async def async_get_config_entry_diagnostics(
                 "stale_after": p.stale_after,
                 "rate": p.rate(now),
                 "history": [(round(t - now), v) for t, v in p.history],
+                "reading_log": manager.logs[p.id].dump(),
             }
             for p in manager.engine.probes.values()
         },

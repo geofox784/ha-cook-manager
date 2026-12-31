@@ -76,6 +76,9 @@ data:
   reading, so Cook Manager goes by when it was measured.
 - **Everything is unavailable:** ThermoWorks' request limit may have run out. The polling mode
   you chose is applied when it's back. Each download of ThermoWorks' diagnostics uses a request.
+- **Readings arrive late:** the diagnostics from Cook Manager's ⋮ menu include a log of recent
+  updates for each probe, with when each reading was saved, when the probe was last seen and
+  when the update arrived. It starts again when Cook Manager or Home Assistant restarts.
 - **Anything else:** open an issue with the diagnostics from Cook Manager's ⋮ menu.
 
 ## Development
