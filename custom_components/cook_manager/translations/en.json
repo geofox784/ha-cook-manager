@@ -65,7 +65,7 @@
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
-            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F.",
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 120 °F.",
             "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. If you leave it empty, an RFX MEAT gets its rated 212 °F (100 °C) and other probes get no alert.",
             "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
           }
@@ -82,7 +82,7 @@
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
-            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F.",
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 120 °F.",
             "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. Leave it empty for no alert. An RFX MEAT is rated for 212 °F (100 °C) inside the meat.",
             "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
           }

@@ -12,13 +12,12 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-HOT = 100.0  # a probe at or above this is cooking
-REARM = 90.0  # it must drop below this before it can start another cook
+REARM_BELOW = 10.0  # a probe must drop this far below "hot" before it can start another cook
 COLD = 80.0  # a probe below this has finished
 COLD_FOR = 5 * 60
 SILENT_END = 30 * 60  # probe put away: silent this long while the gateway is fine
 OUTAGE_END = 2 * 3600  # nothing at all heard for this long
-NO_ALARM_END = 5 * 60  # grace period after the last alarm is disarmed
+NO_ALARM_END = 60  # grace period after the last alarm is disarmed
 UNDO_FOR = 12 * 3600  # an ended cook can be brought back for this long
 TOGETHER = 5 * 60  # probes last heard within this of each other went silent at once
 GATEWAY_LATE = 30.0  # this long before the gateway counts as silent, it is already late
@@ -38,6 +37,10 @@ class Role(StrEnum):
 
     MEAT = "meat"
     AMBIENT = "ambient"
+
+
+# A probe at or above this is cooking. A smoker sitting in the sun can pass 100 °F
+HOT = {Role.MEAT: 100.0, Role.AMBIENT: 120.0}
 
 
 class Kind(StrEnum):
@@ -201,6 +204,11 @@ class Probe:
         return [self.high, self.low] if self.role is Role.AMBIENT else [self.high]
 
     @property
+    def hot(self) -> float:
+        """Return the temperature at which it counts as cooking."""
+        return HOT[self.role]
+
+    @property
     def armed(self) -> bool:
         """Return whether any of its alarms is armed."""
         return any(alarm.armed for alarm in self.alarms)
@@ -322,7 +330,7 @@ class Engine:
         notes = self._check_return(p, now) + self._check_start(p, now)
         if self.active:
             p.seen_in_cook = True
-            p.hot_in_cook = p.hot_in_cook or value >= HOT
+            p.hot_in_cook = p.hot_in_cook or value >= p.hot
             p.cold_since = (p.cold_since or at) if value < COLD else None
         for alarm in p.alarms:
             notes += self._check_alarm(p, alarm, now)
@@ -425,16 +433,16 @@ class Engine:
         if not self.ended or p.id not in self.ended["silent"]:
             return []
         self.ended["silent"].remove(p.id)  # if it isn't hot now, it was taken out
-        if p.value < HOT or not self.can_undo(now):
+        if p.value < p.hot or not self.can_undo(now):
             return []
         self._bring_back(now)
         return [Notify(Kind.COOK_RESUMED, p.id, p.value)]
 
     def _check_start(self, p: Probe, now: float) -> list[Notify]:
         assert p.value is not None
-        if p.value < REARM:
+        if p.value < p.hot - REARM_BELOW:
             p.start_ready = True
-        if p.value < HOT or not p.start_ready:
+        if p.value < p.hot or not p.start_ready:
             return []
         p.start_ready = False
         p.episode += 1
@@ -629,7 +637,7 @@ class Engine:
         for p in self.probes.values():
             fresh = p.fresh(now)
             p.seen_in_cook = fresh
-            p.hot_in_cook = fresh and p.value is not None and p.value >= HOT
+            p.hot_in_cook = fresh and p.value is not None and p.value >= p.hot
             p.cold_since = None
         return [Notify(Kind.HANDLED, about=Kind.COOK_ENDED)] if told else []
 
@@ -697,7 +705,7 @@ class Engine:
                 for key, value in was.items():
                     setattr(alarm, key, value)
         for p in self.probes.values():  # hot already, so that isn't news
-            if p.fresh(now) and p.value is not None and p.value >= HOT:
+            if p.fresh(now) and p.value is not None and p.value >= p.hot:
                 p.start_ready = False
         return self._wake(now)
 
@@ -779,7 +787,7 @@ class Engine:
         p.in_use = in_use
         p.contact = not self.silent(p, now)
         p.seen_in_cook = in_use and self.active and p.fresh(now)
-        p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= HOT
+        p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= p.hot
         p.cold_since = None
         notes: list[Notify] = []
         for alarm in p.alarms:

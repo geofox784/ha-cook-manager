@@ -108,8 +108,8 @@ def test_reminders_repeat_until_handled_even_if_meat_cools_or_goes_silent():
     assert s.notes[-1].age or s.notes[0].age  # it says the reading is old
     s.notes.clear()
     s.take(s.e.set_high("red", s.t, armed=False))
-    s.run(4, red=151)
-    assert s.kinds() == [Kind.HANDLED]
+    s.run(10, red=151)  # and the cook ends, as no alarm is armed
+    assert s.kinds() == [Kind.HANDLED, Kind.COOK_ENDED]
 
 
 def test_reminder_settings():
@@ -277,7 +277,7 @@ def test_disarmed_alarm_and_muted_probe():
     s = Sim(Probe("red", notify=False)).alarm(target=150).run(20, red=ramp(140, 160, 10))
     s.e.set_high("red", s.t, False)
     s.run(1, red=140).run(1, red=160)
-    assert s.notes == []
+    assert s.kinds() == [Kind.COOK_ENDED]
 
 
 def test_ambient_low_alarm_waits_until_smoker_is_hot():
@@ -341,6 +341,12 @@ def test_start_time_can_be_moved():
     with pytest.raises(ValueError, match="future"):
         s.e.set_started(s.t + 60, s.t)
     assert s.e.started == s.t - 60
+
+
+def test_a_smoker_in_the_sun_does_not_start_a_cook():
+    s = Sim(Probe("pit", Role.AMBIENT)).run(30, pit=118)
+    assert not s.e.active
+    assert s.run(1, pit=121).e.active
 
 
 def test_ambient_starts_cook_and_unused_probe_does_not():
@@ -571,9 +577,9 @@ def test_mode_suggestion_goes_away():
 def test_disarming_alarms_ends_after_grace_only_if_one_was_used():
     s = Sim().alarm().run(5, red=150)
     s.e.set_high("red", s.t, False)
-    s.run(4, red=150)
+    s.run(0.5, red=150)
     assert s.e.active
-    s.run(3, red=150)
+    s.run(1, red=150)
     assert s.notes[-1].reason is EndReason.ALARMS_OFF
     s = Sim()
     s.take(s.e.start(s.t))

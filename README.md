@@ -46,10 +46,10 @@ The time buttons are remembered separately on each device.
 
 | | |
 |---|---|
-| **A cook starts** | when you arm an alarm or press Start cook; when a probe with an armed alarm passes 100 °F; or when an ambient probe passes 100 °F. You get no notification |
+| **A cook starts** | when you arm an alarm or press Start cook; when a meat probe with an armed alarm passes 100 °F; or when an ambient probe passes 120 °F. You get no notification |
 | **Its start time** | can be moved earlier or later, on the card or with the *Start time* entity. During a cook the chart begins there, unless you pick another time range |
 | **It asks first** | when a meat probe with no armed alarm passes 100 °F, whether or not a cook is running |
-| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 5 minutes after the last alarm is disarmed; or after 2 hours of hearing nothing |
+| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after 2 hours of hearing nothing |
 | **It never ends** | because meat is still cold, or during an outage of less than 2 hours |
 | **Ending a cook** | disarms every alarm and keeps the targets. If it ends by itself, or you end it from one alert while other alarms are armed, you get a notification with *Undo* |
 | **Undo** | brings back the cook, its start time and its alarms. It's also on the card, for 12 hours or until the next cook |
