@@ -1,0 +1,14 @@
+{
+  "domain": "cook_manager",
+  "name": "Cook Manager",
+  "after_dependencies": ["recorder", "thermoworks_cloud"],
+  "codeowners": ["@geofox784"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/geofox784/ha-cook-manager",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/geofox784/ha-cook-manager/issues",
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

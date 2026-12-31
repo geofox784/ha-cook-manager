@@ -1,0 +1,22 @@
+set_target:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          multiple: true
+          filter:
+            integration: cook_manager
+            model: Probe
+    temperature:
+      required: true
+      example: 203
+      selector:
+        number:
+          min: 0
+          max: 600
+          mode: box
+    enable:
+      default: true
+      selector:
+        boolean:

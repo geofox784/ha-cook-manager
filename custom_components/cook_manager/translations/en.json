@@ -1,0 +1,202 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Cook Manager",
+        "description": "ThermoWorks probes are filled in if they were found. You can change names, colors and roles afterwards.",
+        "data": {
+          "probes": "Probes",
+          "notify": "Phones to notify",
+          "gateway_last_seen": "Gateway last seen",
+          "polling_interval_entity": "Polling interval"
+        },
+        "data_description": {
+          "probes": "Choose one temperature sensor for each probe.",
+          "gateway_last_seen": "Used to tell a gateway outage from a probe that was put away.",
+          "polling_interval_entity": "The number that controls how often the source fetches readings. For ThermoWorks Cloud it's called Scan interval."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Cook Manager settings",
+        "data": {
+          "notify": "Phones to notify",
+          "gateway_last_seen": "Gateway last seen",
+          "polling_interval_entity": "Polling interval",
+          "fast": "Fast polling",
+          "medium": "Medium polling",
+          "slow": "Slow polling"
+        },
+        "data_description": {
+          "gateway_last_seen": "Used to tell a gateway outage from a probe that was put away.",
+          "polling_interval_entity": "The number that controls how often the source fetches readings. For ThermoWorks Cloud it's called Scan interval.",
+          "fast": "ThermoWorks' free plan allows 4 requests a minute and 3,000 a day. 30 seconds fits all day; 15 runs out after about 12 hours.",
+          "medium": "For long smokes."
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "probe": {
+      "entry_type": "Probe",
+      "initiate_flow": {
+        "user": "Add probe",
+        "reconfigure": "Change probe"
+      },
+      "step": {
+        "user": {
+          "title": "Add a probe",
+          "data": {
+            "name": "Name",
+            "temperature_entity": "Temperature sensor",
+            "role": "What it measures",
+            "color": "Color"
+          },
+          "data_description": {
+            "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F."
+          }
+        },
+        "reconfigure": {
+          "title": "Change probe",
+          "data": {
+            "name": "Name",
+            "temperature_entity": "Temperature sensor",
+            "role": "What it measures",
+            "color": "Color"
+          },
+          "data_description": {
+            "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F."
+          }
+        }
+      },
+      "error": {
+        "already_used": "Another probe already uses this sensor."
+      }
+    }
+  },
+  "selector": {
+    "role": {
+      "options": {
+        "meat": "Meat",
+        "ambient": "Ambient (smoker or oven)"
+      }
+    },
+    "color": {
+      "options": {
+        "red": "Red",
+        "blue": "Blue",
+        "green": "Green",
+        "black": "Black",
+        "yellow": "Yellow",
+        "orange": "Orange",
+        "purple": "Purple",
+        "teal": "Teal"
+      }
+    }
+  },
+  "issues": {
+    "missing_entity": {
+      "title": "A Cook Manager source is missing",
+      "description": "`{entity_id}` no longer exists. If it was renamed, choose it again in Cook Manager's settings, or with Change probe if it's a probe. Everything else keeps working."
+    }
+  },
+  "services": {
+    "set_target": {
+      "name": "Set target",
+      "description": "Sets the same high alarm on the probes you choose.",
+      "fields": {
+        "device_id": {
+          "name": "Probes",
+          "description": "The probes to change."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "The target, in your Home Assistant unit."
+        },
+        "enable": {
+          "name": "Turn alarms on",
+          "description": "Also turns on these probes' high alarms, which starts a cook."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "cook_active": {
+        "name": "Cook active",
+        "state": {
+          "on": "Cooking",
+          "off": "Idle"
+        }
+      },
+      "gateway_connected": {
+        "name": "Gateway"
+      },
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "button": {
+      "start_cook": {
+        "name": "Start cook"
+      },
+      "end_cook": {
+        "name": "End cook"
+      },
+      "apply_to_all": {
+        "name": "Apply to all"
+      }
+    },
+    "number": {
+      "master_target": {
+        "name": "Master target"
+      },
+      "high_target": {
+        "name": "High target"
+      },
+      "low_target": {
+        "name": "Low target"
+      }
+    },
+    "select": {
+      "polling_mode": {
+        "name": "Polling",
+        "state": {
+          "fast": "Fast",
+          "medium": "Medium",
+          "slow": "Slow"
+        }
+      }
+    },
+    "sensor": {
+      "cook_started": {
+        "name": "Cook started"
+      },
+      "rate_of_rise": {
+        "name": "Rate of rise"
+      }
+    },
+    "switch": {
+      "critical_alerts": {
+        "name": "Critical alerts"
+      },
+      "in_use": {
+        "name": "In use"
+      },
+      "high_alarm": {
+        "name": "High alarm"
+      },
+      "low_alarm": {
+        "name": "Low alarm"
+      },
+      "notifications": {
+        "name": "Notifications"
+      }
+    }
+  }
+}

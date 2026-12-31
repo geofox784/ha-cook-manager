@@ -1,0 +1,69 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "cook_active": {
+        "default": "mdi:grill-outline",
+        "state": {
+          "on": "mdi:grill"
+        }
+      }
+    },
+    "button": {
+      "start_cook": {
+        "default": "mdi:fire"
+      },
+      "end_cook": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "apply_to_all": {
+        "default": "mdi:content-copy"
+      }
+    },
+    "number": {
+      "master_target": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "high_target": {
+        "default": "mdi:thermometer-high"
+      },
+      "low_target": {
+        "default": "mdi:thermometer-low"
+      }
+    },
+    "select": {
+      "polling_mode": {
+        "default": "mdi:timer-sync-outline"
+      }
+    },
+    "sensor": {
+      "cook_started": {
+        "default": "mdi:clock-start"
+      },
+      "rate_of_rise": {
+        "default": "mdi:chart-line-variant"
+      }
+    },
+    "switch": {
+      "critical_alerts": {
+        "default": "mdi:volume-high"
+      },
+      "in_use": {
+        "default": "mdi:thermometer-probe"
+      },
+      "high_alarm": {
+        "default": "mdi:bell-outline"
+      },
+      "low_alarm": {
+        "default": "mdi:bell-outline"
+      },
+      "notifications": {
+        "default": "mdi:cellphone-message"
+      }
+    }
+  },
+  "services": {
+    "set_target": {
+      "service": "mdi:thermometer-check"
+    }
+  }
+}

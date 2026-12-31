@@ -1,0 +1,93 @@
+"""Cook Manager: alarms, cook sessions and rate of rise for any temperature probes."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import probatio as vol
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import ATTR_DEVICE_ID, ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util.unit_conversion import TemperatureConverter
+
+from .const import DOMAIN, PLATFORMS, VERSION
+from .manager import CookManagerEntry, Manager
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+CARD_URL = f"/{DOMAIN}/cook-manager-card.js"
+ATTR_ENABLE = "enable"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the dashboard card and register the action."""
+    card = Path(__file__).parent / "www" / "cook-manager-card.js"
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), False)])
+    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+
+    async def set_target(call: ServiceCall) -> None:
+        """Set the same high alarm on the chosen probes, once."""
+        entries = hass.config_entries.async_entries(DOMAIN)
+        if not entries or entries[0].state is not ConfigEntryState.LOADED:
+            raise ServiceValidationError("Cook Manager isn't running")
+        manager: Manager = entries[0].runtime_data
+        registry = dr.async_get(hass)
+        probe_ids = []
+        for device_id in call.data[ATTR_DEVICE_ID]:
+            device = registry.async_get(device_id)
+            found = [
+                i for d, i in (device.identifiers if device else ())
+                if d == DOMAIN and i in manager.subentries
+            ]
+            if not found:
+                raise ServiceValidationError("Choose only Cook Manager probes")
+            probe_ids += found
+        target = TemperatureConverter.convert(
+            call.data[ATTR_TEMPERATURE],
+            hass.config.units.temperature_unit,
+            UnitOfTemperature.FAHRENHEIT,
+        )
+        enable = True if call.data[ATTR_ENABLE] else None
+        for probe_id in probe_ids:
+            manager.apply(manager.engine.set_high(probe_id, manager.now(), enable, target))
+
+    hass.services.async_register(
+        DOMAIN, "set_target", set_target,
+        vol.Schema({
+            vol.Required(ATTR_DEVICE_ID): vol.All(cv.ensure_list, [cv.string]),
+            vol.Required(ATTR_TEMPERATURE): vol.Coerce(float),
+            vol.Optional(ATTR_ENABLE, default=True): cv.boolean,
+        }),
+    )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> bool:
+    """Start Cook Manager."""
+    entry.runtime_data = manager = Manager(hass, entry)
+    await manager.async_start()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: CookManagerEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: CookManagerEntry) -> bool:
+    """Stop, saving the cook so it carries on after a reload."""
+    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        await entry.runtime_data.async_stop()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: CookManagerEntry) -> None:
+    """Delete saved data."""
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()
