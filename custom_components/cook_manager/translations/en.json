@@ -199,6 +199,9 @@
       },
       "apply_to_all": {
         "name": "Apply to all"
+      },
+      "undo_end": {
+        "name": "Undo end of cook"
       }
     },
     "number": {
@@ -228,6 +231,9 @@
       },
       "low_delay": {
         "name": "Low alarm time"
+      },
+      "dropout_time": {
+        "name": "Custom dropout time"
       }
     },
     "sensor": {
@@ -268,6 +274,30 @@
       "almost_done": {
         "name": "Almost done alert"
       }
+    },
+    "datetime": {
+      "start_time": {
+        "name": "Start time"
+      }
+    },
+    "select": {
+      "dropout_alert": {
+        "name": "Dropout alert",
+        "state": {
+          "rfx_1": "ThermoWorks RFX 1° mode (75 s)",
+          "rfx_1_5": "ThermoWorks RFX 1.5° mode (2 min)",
+          "rfx_3": "ThermoWorks RFX 3° mode (4 min)",
+          "custom": "Custom"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "start_time_no_cook": {
+      "message": "Start a cook before changing its start time."
+    },
+    "start_time_future": {
+      "message": "A cook can't start in the future."
     }
   }
 }

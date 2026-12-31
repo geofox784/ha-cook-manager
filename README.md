@@ -46,16 +46,18 @@ The time buttons are remembered separately on each device.
 
 | | |
 |---|---|
-| **A cook starts** | when you arm a high alarm or press Start cook; when a probe with an armed alarm passes 100 °F; or when an ambient probe passes 100 °F |
+| **A cook starts** | when you arm an alarm or press Start cook; when a probe with an armed alarm passes 100 °F; or when an ambient probe passes 100 °F. You get no notification |
+| **Its start time** | can be moved earlier or later, on the card or with the *Start time* entity. During a cook the chart begins there, unless you pick another time range |
 | **It asks first** | when a meat probe with no armed alarm passes 100 °F, whether or not a cook is running |
-| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 5 minutes after the last high alarm is disarmed; or after 2 hours of hearing nothing |
-| **It never ends** | because meat is still cold, or during a gateway outage of less than 2 hours |
-| **End Cook** | disarms the alarms and keeps their targets |
-| **Ending by itself** | leaves alarms armed, so a mistake can't silence one |
+| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 5 minutes after the last alarm is disarmed; or after 2 hours of hearing nothing |
+| **It never ends** | because meat is still cold, or during an outage of less than 2 hours |
+| **Ending a cook** | disarms every alarm and keeps the targets. If it ends by itself, or you end it from one alert while other alarms are armed, you get a notification with *Undo* |
+| **Undo** | brings back the cook, its start time and its alarms. It's also on the card, for 12 hours or until the next cook |
+| **A probe that returns hot** | after a cook ended because of silence brings back the cook and its alarms by itself, and you're told |
 | **Setting a target** | arms the alarm, for one probe or for all meat probes |
 | **A meat alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
-| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. They stop if the cook ends by itself |
+| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. |
 | **"Almost done"** | comes 10 °F before a meat target |
 | **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 10 minutes in a row past it by less. Its reminders stop when the temperature is back in range |
 | **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
@@ -65,6 +67,27 @@ The time buttons are remembered separately on each device.
 
 The reminders, the "almost done" alert and each ambient alarm's window and time can be changed
 on the Cook Manager and probe device pages.
+
+### Lost contact
+
+Every time a probe with an armed alarm stops reporting, you get an alert. *Dropout alerts* on the
+card, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose the mode that
+the probe is set to in the ThermoWorks app:
+
+| Mode | Reports at a steady temperature | Alerts after | Failed reports allowed |
+|---|---|---|---|
+| ThermoWorks RFX 1° | every 30 s | 75 s | 0 |
+| ThermoWorks RFX 1.5° | every 60 s | 2 min | 0 |
+| ThermoWorks RFX 3° | every 3 min | 4 min | 0 |
+| Custom | | your choice | |
+
+An RFX MEAT starts in 3° mode, which is how it ships, and other probes in Custom with 4 minutes.
+ThermoWorks doesn't share the setting, so Cook Manager can't read it. If a probe's reports look
+like another mode, it suggests that one, but never switches by itself. If the source is polled
+less often than every 30 seconds, the extra time is added.
+
+If the gateway stops reporting, you get one alert about that instead of one for each probe. The
+same goes for all probes going silent at once when there is no gateway sensor.
 
 ### Automations
 
@@ -90,7 +113,8 @@ data:
 
 ## Problems
 
-- **A probe says "Not reporting":** its reading is too old. Sources often keep showing the last
+- **A probe says "Not reporting":** it has been silent for longer than its dropout alert allows,
+  or its reading is too old. Sources often keep showing the last
   reading, so Cook Manager goes by when it was measured.
 - **Everything is unavailable:** ThermoWorks' request limit may have run out. Each download
   of ThermoWorks' diagnostics uses a request.

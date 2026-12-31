@@ -35,6 +35,9 @@
       },
       "apply_to_all": {
         "default": "mdi:content-copy"
+      },
+      "undo_end": {
+        "default": "mdi:undo-variant"
       }
     },
     "number": {
@@ -63,6 +66,9 @@
         "default": "mdi:arrow-expand-down"
       },
       "low_delay": {
+        "default": "mdi:timer-outline"
+      },
+      "dropout_time": {
         "default": "mdi:timer-outline"
       }
     },
@@ -101,6 +107,16 @@
       },
       "almost_done": {
         "default": "mdi:thermometer-chevron-up"
+      }
+    },
+    "datetime": {
+      "start_time": {
+        "default": "mdi:clock-edit-outline"
+      }
+    },
+    "select": {
+      "dropout_alert": {
+        "default": "mdi:signal-off"
       }
     }
   },

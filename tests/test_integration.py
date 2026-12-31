@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -180,7 +181,7 @@ async def test_real_docked_probe_is_not_current(kitchen):
     k.temp(RED, 150, last_telemetry_saved=(dt_util.utcnow() - timedelta(hours=36)).isoformat(),
            last_seen=dt_util.utcnow().isoformat())
     await k.hass.async_block_till_done()
-    await k.run(7)
+    await k.run(10)
     assert k.entry.runtime_data.engine.probes[k.entry.runtime_data._by_entity[RED]].value == 40
     assert k.state("binary_sensor.red_connected") == "off" and k.titles == []
 
@@ -229,10 +230,101 @@ async def test_put_away_ends_and_resume(kitchen):
     await k.run(5, red=150)
     k.hass.states.async_set(RED, "unavailable")
     await k.run(35)
-    assert k.titles == ["Red stopped reporting", "End of cook detected"]
-    assert k.state(ACTIVE) == "off" and k.state("switch.red_high_alarm") == "on"
-    await k.tap("Resume cooking")
-    assert k.state(ACTIVE) == "on"
+    assert k.titles == ["Red stopped reporting", "Cook ended"]
+    assert k.state(ACTIVE) == "off" and k.state("switch.red_high_alarm") == "off"
+    undo = "button.cook_manager_undo_end_of_cook"
+    assert k.state(undo) != "unavailable"
+    started = k.state("datetime.cook_manager_start_time")
+    await k.tap("Undo")
+    assert k.state(ACTIVE) == "on" and k.state("switch.red_high_alarm") == "on"
+    assert k.state(undo) == "unavailable"
+    assert k.state("datetime.cook_manager_start_time") == started
+    assert k.phone[-1].data["message"] == "clear_notification"
+
+
+async def test_cook_comes_back_after_a_reload(kitchen):
+    k = kitchen
+    await k.do("turn_on", "switch.red_high_alarm")
+    await k.run(5, red=150)
+    await k.run(40)
+    assert k.state(ACTIVE) == "off"
+    assert await k.hass.config_entries.async_reload(k.entry.entry_id)
+    await k.run(1, red=160)
+    assert k.state(ACTIVE) == "on" and k.state("switch.red_high_alarm") == "on"
+    assert k.titles[-1] == "Cook resumed"
+
+
+async def test_ending_from_one_alert_offers_undo(kitchen):
+    k = kitchen
+    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.pit_high_target", value=275)
+    await k.run(1, red=151, pit=250)
+    await k.tap("End cook")
+    assert k.titles == ["Red is at 151°F", "Cook ended"]
+    await k.tap("Undo")
+    assert k.state(ACTIVE) == "on" and k.state("switch.pit_high_alarm") == "on"
+
+
+async def test_start_time_can_be_changed(kitchen):
+    k = kitchen
+    start = "datetime.cook_manager_start_time"
+    with pytest.raises(ServiceValidationError):
+        await k.do("set_value", start, datetime=dt_util.utcnow().isoformat())
+    await k.do("press", "button.cook_manager_start_cook")
+    early = dt_util.utcnow().replace(microsecond=0) - timedelta(hours=2)
+    await k.do("set_value", start, datetime=early.isoformat())
+    assert dt_util.parse_datetime(k.state(start)) == early
+    assert dt_util.parse_datetime(k.state("sensor.cook_manager_cook_started")) == early
+    with pytest.raises(ServiceValidationError):
+        await k.do("set_value", start, datetime=(dt_util.utcnow() + timedelta(hours=1)).isoformat())
+
+
+async def test_dropout_settings(kitchen):
+    k = kitchen
+    select, custom = "select.red_dropout_alert", "number.red_custom_dropout_time"
+    k.hass.states.async_set(POLL, "30")
+    assert k.state(select) == "custom" and float(k.state(custom)) == 4  # not an RFX MEAT
+    await k.do("select_option", select, option="rfx_1")
+    await k.do("turn_on", "switch.red_high_alarm")
+    await k.run(2, red=150)
+    await k.run(1)
+    assert k.titles == [] and k.state("binary_sensor.red_connected") == "on"
+    await k.run(0.5)
+    assert k.titles == ["Red stopped reporting"]
+    assert k.state("binary_sensor.red_connected") == "off"
+    assert k.phone[-1].data["data"]["priority"] == "high"
+    await k.do("set_value", custom, value=2.5)
+    assert k.state(select) == "custom"
+    assert await k.hass.config_entries.async_reload(k.entry.entry_id)
+    await k.hass.async_block_till_done()
+    assert k.state(select) == "custom" and float(k.state(custom)) == 2.5
+
+
+async def test_mode_suggestion_and_its_button(kitchen):
+    k = kitchen
+    select = "select.red_dropout_alert"
+    k.hass.states.async_set(POLL, "30")
+    await k.do("select_option", select, option="rfx_3")
+    await k.run(4, red=70)
+    assert k.titles == ["Red looks like it's in 1° mode"]
+    assert k.phone[0].data["message"] == (
+        "It reports about every 30 seconds, but its dropout alert is set for 3° mode. "
+        "Switching makes that alert come sooner.")
+    assert k.hass.states.get(select).attributes["suggested"] == "rfx_1"
+    await k.tap("Switch to 1° mode")
+    assert k.state(select) == "rfx_1"
+    assert k.hass.states.get(select).attributes["suggested"] is None
+
+
+async def test_unplugged_wired_probe_is_a_dropout(kitchen):
+    """The gateway's own Last Seen carries on, but there is no temperature."""
+    k = kitchen
+    k.hass.states.async_set(POLL, "30")
+    await k.do("turn_on", "switch.pit_high_alarm")
+    await k.run(2, pit=225)
+    k.hass.states.async_set(PIT, "unavailable", {"last_seen": dt_util.utcnow().isoformat()})
+    await k.run(5)
+    assert k.titles == ["Pit stopped reporting"]
 
 
 async def test_gateway_outage(kitchen):
@@ -444,6 +536,12 @@ async def test_probe_limit_checks_the_hottest_sensor(hass, freezer):
     red = k.entry.subentries[red.subentry_id]
     assert red.data["max_temperature"] is None and red.data["limit_critical"]
     assert k.state("binary_sensor.red_too_hot") == "unknown"
+
+
+async def test_rfx_meat_starts_in_3_degree_mode(hass, freezer):
+    add_rfx_meat(hass)
+    await Kitchen(hass, freezer).start()
+    assert hass.states.get("select.red_dropout_alert").state == "rfx_3"
 
 
 async def test_setup_asks_for_each_probes_limit(hass, freezer):

@@ -18,7 +18,12 @@ COLD = 80.0  # a probe below this has finished
 COLD_FOR = 5 * 60
 SILENT_END = 30 * 60  # probe put away: silent this long while the gateway is fine
 OUTAGE_END = 2 * 3600  # nothing at all heard for this long
-NO_ALARM_END = 5 * 60  # grace period after the last high alarm is disarmed
+NO_ALARM_END = 5 * 60  # grace period after the last alarm is disarmed
+UNDO_FOR = 12 * 3600  # an ended cook can be brought back for this long
+TOGETHER = 5 * 60  # probes last heard within this of each other went silent at once
+GATEWAY_LATE = 30.0  # this long before the gateway counts as silent, it is already late
+STEADY = 1.0  # a report after a smaller change was sent on the probe's timer
+STEADY_REPORTS = 3  # this many in a row show which mode a probe is in
 HYSTERESIS = 2.0
 AMBIENT_WINDOW = 25.0
 AMBIENT_DELAY = 10 * 60
@@ -40,22 +45,44 @@ class Kind(StrEnum):
 
     HIGH_ALARM = "high_alarm"
     LOW_ALARM = "low_alarm"
-    HANDLED = "handled"  # a triggered alarm was dealt with, so its notification can go
+    HANDLED = "handled"  # something was dealt with, so its notification can go
     ALMOST_DONE = "almost_done"
     TOO_HOT = "too_hot"
     HOT_NO_ALARM = "hot_no_alarm"
     PROBE_SILENT = "probe_silent"
     GATEWAY_SILENT = "gateway_silent"
+    ALL_SILENT = "all_silent"  # every probe at once, with no gateway to say why
+    MODE_MISMATCH = "mode_mismatch"
     COOK_ENDED = "cook_ended"
+    COOK_RESUMED = "cook_resumed"
 
 
 class EndReason(StrEnum):
-    """Why a cook ended by itself."""
+    """Why a cook ended. All but the last happen by themselves."""
 
     COLD = "cold"
     PUT_AWAY = "put_away"
     ALARMS_OFF = "alarms_off"
     OUTAGE = "outage"
+    BY_HAND = "by_hand"
+
+
+class Mode(StrEnum):
+    """How often a probe reports, which decides when silence means it dropped out.
+
+    A ThermoWorks RFX MEAT reports when the temperature changes by its setting (1, 1.5 or 3
+    degrees), and otherwise on a timer that depends on that setting.
+    """
+
+    RFX_1 = "rfx_1"
+    RFX_1_5 = "rfx_1_5"
+    RFX_3 = "rfx_3"
+    CUSTOM = "custom"
+
+
+# Seconds between reports at a steady temperature, and of silence before an alert. Both were
+# measured: an alert comes after one failed report, allowing for polling every 30 seconds.
+MODES = {Mode.RFX_1: (30.0, 75.0), Mode.RFX_1_5: (60.0, 120.0), Mode.RFX_3: (180.0, 240.0)}
 
 
 @dataclass(frozen=True)
@@ -68,21 +95,23 @@ class Notify:
     target: float | None = None
     age: float | None = None
     reason: EndReason | None = None
-    alarm: Kind | None = None  # which alarm was handled
+    about: Kind | None = None  # what was handled
+    mode: Mode | None = None  # the mode a probe seems to be in
     past_for: float = 0.0  # how long the reading has been past the target
     reminder: bool = False
 
 
 _PROBE_SAVED = (
     "in_use", "notify", "almost_ready", "too_hot", "value", "last", "start_ready",
-    "seen_in_cook", "hot_in_cook", "cold_since", "silent_told", "episode",
+    "seen_in_cook", "hot_in_cook", "cold_since", "episode",
+    "seen", "contact", "mode", "custom_after", "suggested",
 )
 _ALARM_SAVED = (
     "armed", "target", "window", "delay", "ready", "triggered", "far", "since",
     "reminded", "number",
 )
 _COOK_SAVED = (
-    "active", "started", "cook_id", "alarm_used", "alarms_off_since",
+    "active", "started", "awake", "ended", "cook_id", "alarm_used", "alarms_off_since",
     "gateway_told", "critical", "master_target",
     "reminders", "reminder_every", "almost_done", "almost_degrees",
 )
@@ -149,9 +178,15 @@ class Probe:
     seen_in_cook: bool = False
     hot_in_cook: bool = False
     cold_since: float | None = None
-    silent_told: bool = False
     episode: int = 0  # counts times it got hot, so old notifications can be told apart
-    stale_after: float = 180.0
+    stale_after: float = 180.0  # when a reading is too old to act on
+    seen: float | None = None  # when it last reported, which can be later than `last`
+    contact: bool = False  # it has reported, and hasn't dropped out since
+    mode: Mode = Mode.RFX_3
+    custom_after: float = 240.0
+    suggested: Mode | None = None  # the mode its reports look like, if that isn't `mode`
+    observed: tuple[float, dict[str, float]] | None = None  # the last report, for the above
+    timed: list[Mode] = field(default_factory=list)  # what the latest steady reports look like
     history: deque[tuple[float, float]] = field(default_factory=deque)
 
     def __post_init__(self) -> None:
@@ -164,6 +199,16 @@ class Probe:
     def alarms(self) -> list[Alarm]:
         """Return the alarms this probe has. Only ambient probes have a low one."""
         return [self.high, self.low] if self.role is Role.AMBIENT else [self.high]
+
+    @property
+    def armed(self) -> bool:
+        """Return whether any of its alarms is armed."""
+        return any(alarm.armed for alarm in self.alarms)
+
+    @property
+    def silent_after(self) -> float:
+        """Return how many seconds of silence mean that it dropped out."""
+        return MODES[self.mode][1] if self.mode in MODES else self.custom_after
 
     def age(self, now: float) -> float | None:
         """Return how old the reading is, or None if there isn't one."""
@@ -201,8 +246,13 @@ class Engine:
         self.has_gateway = False
         self.gateway_last: float | None = None
         self.gateway_stale_after = 180.0
+        self.gateway_out = False
+        self.slow_poll = 0.0  # extra silence to allow because the source polls too slowly
+        self.since = 0.0  # when we could hear probes again, so earlier silence doesn't count
         self.active = False
-        self.started: float | None = None
+        self.started: float | None = None  # what the user sees, and can change
+        self.awake = 0.0  # when this cook really started or was brought back
+        self.ended: dict[str, Any] | None = None  # what it takes to undo the last end
         self.cook_id = 0
         self.alarm_used = False
         self.alarms_off_since: float | None = None
@@ -245,6 +295,8 @@ class Engine:
                     for key in keys:
                         if key in values:
                             setattr(target, key, values[key])
+                probe.mode = Mode(probe.mode)
+                probe.suggested = Mode(probe.suggested) if probe.suggested else None
 
     # Readings
 
@@ -259,14 +311,15 @@ class Engine:
         if gap is not None and gap > p.stale_after:
             p.history.clear()  # a slope across a gap means nothing
 
-        p.value, p.last, p.silent_told = value, at, False
+        self.heard(probe_id, at, now)
+        p.value, p.last = value, at
         p.history.append((at, value))
         while p.history[0][0] < at - ROR_WINDOW:
             p.history.popleft()
 
         if not p.in_use:
             return []
-        notes = self._check_start(p, now)
+        notes = self._check_return(p, now) + self._check_start(p, now)
         if self.active:
             p.seen_in_cook = True
             p.hot_in_cook = p.hot_in_cook or value >= HOT
@@ -274,6 +327,69 @@ class Engine:
         for alarm in p.alarms:
             notes += self._check_alarm(p, alarm, now)
         return notes + self._check_almost(p)
+
+    def heard(self, probe_id: str, at: float, now: float) -> None:
+        """Record when a probe last reported, even if its reading is older than that."""
+        p = self.probes[probe_id]
+        at = min(at, now)
+        if p.seen is None or at > p.seen:
+            p.seen = at
+            if not self.silent(p, now):
+                p.contact = True
+
+    def silent(self, p: Probe, now: float) -> bool:
+        """Return whether a probe has missed a report."""
+        return p.seen is None or now - p.seen > p.silent_after + self.slow_poll
+
+    def connected(self, p: Probe, now: float) -> bool:
+        """Return whether a probe is reporting, with a reading that can be trusted."""
+        return p.fresh(now) and not self.silent(p, now)
+
+    def _silent_for(self, p: Probe, now: float) -> float:
+        """Return how long a probe has been silent while we could have heard it."""
+        return 0.0 if p.seen is None else now - max(p.seen, self.since)
+
+    def observe(
+        self, probe_id: str, at: float, temperatures: dict[str, float]
+    ) -> list[Notify]:
+        """Compare how often a probe reports with its mode, and suggest another if they differ.
+
+        A change of temperature makes it report early, so only steady reports count.
+        """
+        p = self.probes[probe_id]
+        before = p.observed
+        if before and at <= before[0]:
+            return []
+        p.observed = (at, temperatures)
+        if before is None or before[1].keys() != temperatures.keys() or any(
+            abs(value - before[1][key]) >= STEADY for key, value in temperatures.items()
+        ):
+            p.timed = []
+            return []
+        gap = at - before[0]
+        looks = next((m for m, (every, _) in MODES.items() if abs(gap - every) <= every / 5), None)
+        p.timed = [*p.timed, looks][-STEADY_REPORTS:] if looks else []
+        if len(p.timed) < STEADY_REPORTS or len(set(p.timed)) > 1:
+            return []
+        suggested = looks if p.mode in MODES and looks is not p.mode else None
+        if suggested is p.suggested:
+            return []
+        p.suggested = suggested
+        if suggested is None:
+            return [Notify(Kind.HANDLED, p.id, about=Kind.MODE_MISMATCH)]
+        if p.notify and p.in_use:
+            return [Notify(Kind.MODE_MISMATCH, p.id, mode=suggested)]
+        return []
+
+    def set_mode(self, probe_id: str, mode: Mode, after: float | None = None) -> list[Notify]:
+        """Choose when silence from a probe means that it dropped out."""
+        p = self.probes[probe_id]
+        p.custom_after = p.custom_after if after is None else after
+        p.mode = mode
+        if p.suggested is None:
+            return []
+        p.suggested, p.timed = None, []
+        return [Notify(Kind.HANDLED, p.id, about=Kind.MODE_MISMATCH)]
 
     def check_limit(self, probe_id: str, hottest: float) -> list[Notify]:
         """Warn once when any of a probe's sensors reaches what the probe can take.
@@ -302,6 +418,17 @@ class Engine:
             self.gateway_last is not None
             and now - self.gateway_last <= self.gateway_stale_after
         )
+
+    def _check_return(self, p: Probe, now: float) -> list[Notify]:
+        """Bring back a cook that ended because of silence, if a probe returns still hot."""
+        assert p.value is not None
+        if not self.ended or p.id not in self.ended["silent"]:
+            return []
+        self.ended["silent"].remove(p.id)  # if it isn't hot now, it was taken out
+        if p.value < HOT or not self.can_undo(now):
+            return []
+        self._bring_back(now)
+        return [Notify(Kind.COOK_RESUMED, p.id, p.value)]
 
     def _check_start(self, p: Probe, now: float) -> list[Notify]:
         assert p.value is not None
@@ -386,44 +513,71 @@ class Engine:
                     alarm.reminded = now
                     if p.notify:
                         notes.append(self._alert(p, alarm, now, reminder=True))
-        if not self.active:
-            return notes
-
-        gateway = self.gateway_ok(now)
-        if gateway is False and not self.gateway_told:
-            self.gateway_told = True
-            age = None if self.gateway_last is None else now - self.gateway_last
-            notes.append(Notify(Kind.GATEWAY_SILENT, age=age))
-        elif gateway:
-            self.gateway_told = False
-
-        if gateway is not False:  # otherwise the gateway warning already covers it
-            for p in self._in_cook():
-                if p.notify and not p.fresh(now) and not p.silent_told:
-                    p.silent_told = True
-                    notes.append(
-                        Notify(Kind.PROBE_SILENT, p.id, p.value, age=p.age(now))
-                    )
-
-        if reason := self._end_reason(now, gateway):
-            self._finish(now)
+        notes += self._check_contact(now)
+        if self.active and (reason := self._end_reason(now)):
+            notes += self._finish(now, reason)
             notes.append(Notify(Kind.COOK_ENDED, reason=reason))
         return notes
+
+    def _check_contact(self, now: float) -> list[Notify]:
+        """Tell about every dropout of a probe with an armed alarm."""
+        probes = [p for p in self.probes.values() if p.in_use]
+        gateway = self.gateway_ok(now)
+        if gateway is False:
+            if now - max(self.gateway_last or 0.0, self.since) <= self.gateway_stale_after:
+                return []  # we have only just started listening
+            self.gateway_out = True
+            if self.gateway_told or not any(p.armed and p.contact for p in probes):
+                return []
+            self.gateway_told = True
+            age = None if self.gateway_last is None else now - self.gateway_last
+            return [Notify(Kind.GATEWAY_SILENT, age=age)]
+        if gateway:
+            self.gateway_told = False
+            if self.gateway_out:  # give the probes time to be heard again
+                self.gateway_out, self.since = False, now
+            assert self.gateway_last is not None
+            if now - self.gateway_last > self.gateway_stale_after - GATEWAY_LATE:
+                return []  # it may be the gateway, not the probe. We'll know in seconds
+
+        lost = [
+            p for p in probes
+            if p.contact and self._silent_for(p, now) > p.silent_after + self.slow_poll
+        ]
+        for p in lost:
+            p.contact = False
+        told = [p for p in lost if p.armed and p.notify]
+        if told and self._all_silent(now):
+            return [Notify(Kind.ALL_SILENT, age=min(now - p.seen for p in told if p.seen))]
+        return [
+            Notify(Kind.PROBE_SILENT, p.id, p.value, age=None if p.seen is None else now - p.seen)
+            for p in told
+        ]
+
+    def _all_silent(self, now: float) -> bool:
+        """Return whether every probe went silent at once, with no gateway to say why."""
+        if self.has_gateway:
+            return False
+        seen = {p.id: p.seen for p in self.probes.values() if p.in_use and p.seen is not None}
+        if not seen:
+            return False
+        latest = max(seen.values())
+        group = [i for i, at in seen.items() if at >= latest - TOGETHER]
+        return len(group) > 1 and all(self.silent(self.probes[i], now) for i in group)
 
     def _in_cook(self) -> list[Probe]:
         """Return probes that have reported during this cook, not ones left in a drawer."""
         return [p for p in self.probes.values() if p.in_use and p.seen_in_cook]
 
-    def _end_reason(self, now: float, gateway: bool | None) -> EndReason | None:
-        assert self.started is not None
+    def _end_reason(self, now: float) -> EndReason | None:
         used = self._in_cook()
-        heard = [self.started, *(p.last for p in used if p.last is not None)]
+        heard = [self.awake, self.since, *(p.seen for p in used if p.seen is not None)]
         if self.gateway_last is not None:
             heard.append(self.gateway_last)
         if now - max(heard) >= OUTAGE_END:
             return EndReason.OUTAGE
 
-        if self.alarm_used and not self._any_high_alarm():
+        if self.alarm_used and not self._any_alarm():
             if self.alarms_off_since is None:
                 self.alarms_off_since = now
             elif now - self.alarms_off_since >= NO_ALARM_END:
@@ -433,12 +587,14 @@ class Engine:
 
         # Meat decides when it's done. Without any, the ambient probes do.
         deciding = [p for p in used if p.role is Role.MEAT] or used
-        if gateway is False or not any(p.hot_in_cook for p in deciding):
+        if (
+            self.gateway_ok(now) is False or self._all_silent(now)
+            or not any(p.hot_in_cook for p in deciding)
+        ):
             return None  # an outage proves nothing, and cold meat hasn't cooked yet
         put_away = False
         for p in deciding:
-            age = p.age(now)
-            if age is not None and age >= SILENT_END:
+            if self._silent_for(p, now) >= SILENT_END and self.silent(p, now):
                 put_away = True
             elif not (
                 p.fresh(now) and p.cold_since is not None and now - p.cold_since >= COLD_FOR
@@ -446,50 +602,104 @@ class Engine:
                 return None
         return EndReason.PUT_AWAY if put_away else EndReason.COLD
 
-    def _any_high_alarm(self) -> bool:
-        return any(p.in_use and p.high.armed for p in self.probes.values())
+    def _any_alarm(self, besides: Alarm | None = None) -> bool:
+        return any(
+            alarm.armed and alarm is not besides
+            for p in self.probes.values() if p.in_use for alarm in p.alarms
+        )
 
     # Cooks
 
     def start(self, now: float) -> list[Notify]:
-        """Start a cook, or resume one that ended too early."""
+        """Start a cook."""
         if self.active:
             return []
-        self.active = True
         self.started = now
         self.cook_id += 1
-        self.alarm_used = self._any_high_alarm()
+        return self._wake(now)
+
+    def _wake(self, now: float) -> list[Notify]:
+        """Begin watching a new or returning cook."""
+        told = self.ended is not None and self.ended["told"]
+        self.active = True
+        self.ended = None
+        self.awake = now
+        self.alarm_used = self._any_alarm()
         self.alarms_off_since = None
-        self.gateway_told = False
         for p in self.probes.values():
             fresh = p.fresh(now)
             p.seen_in_cook = fresh
             p.hot_in_cook = fresh and p.value is not None and p.value >= HOT
             p.cold_since = None
-            p.silent_told = False
-        return []
+        return [Notify(Kind.HANDLED, about=Kind.COOK_ENDED)] if told else []
+
+    def set_started(self, at: float, now: float) -> None:
+        """Move the start of the current or last cook. Only what is shown depends on it."""
+        if self.started is None:
+            raise ValueError("no_cook")
+        if at > now:
+            raise ValueError("future")
+        self.started = at
 
     def end(self, now: float) -> list[Notify]:
         """End the cook by hand: alarms disarmed, targets kept."""
+        return self._finish(now, EndReason.BY_HAND)
+
+    def end_from_alert(self, now: float, alarm: Alarm | None) -> list[Notify]:
+        """End the cook from a notification, offering Undo if that disarms other alarms."""
+        others = self._any_alarm(besides=alarm)
+        notes = self._finish(now, EndReason.BY_HAND)
+        if others and self.ended:
+            self.ended["told"] = True
+            notes.append(Notify(Kind.COOK_ENDED, reason=EndReason.BY_HAND))
+        return notes
+
+    def _finish(self, now: float, reason: EndReason) -> list[Notify]:
+        """End the cook and disarm every alarm, remembering enough to undo that."""
+        if self.active:
+            by_silence = reason in (EndReason.PUT_AWAY, EndReason.OUTAGE)
+            self.ended = {
+                "at": now,
+                "told": reason is not EndReason.BY_HAND,
+                "silent": [p.id for p in self._in_cook() if by_silence and self.silent(p, now)],
+                "alarms": [
+                    (p.id, alarm.kind, {
+                        k: getattr(alarm, k) for k in ("ready", "triggered", "far", "since")
+                    })
+                    for p in self.probes.values() for alarm in p.alarms if alarm.armed
+                ],
+            }
         notes: list[Notify] = []
         for p in self.probes.values():
             for alarm in p.alarms:
                 notes += self._change(p, alarm, now, armed=False)
-        if self.active:
-            self._finish(now)
+            # If a probe that went quiet comes back hot, that is a cook again
+            if self.active and not p.fresh(now):
+                p.start_ready = True
+        self.active = False
         return notes
 
-    def _finish(self, now: float) -> None:
-        """End the cook but leave alarms alone, so ending wrongly can't silence one."""
-        self.active = False
-        for p in self.probes.values():
-            # Reminders stop, except about a smoker that is still out of range
-            if p.role is Role.MEAT or not p.fresh(now):
-                for alarm in p.alarms:
-                    alarm.triggered = False
-            # If a probe that went quiet comes back hot, that is a cook again
-            if not p.fresh(now):
-                p.start_ready = True
+    def can_undo(self, now: float) -> bool:
+        """Return whether the last cook can be brought back."""
+        return self.ended is not None and now - self.ended["at"] <= UNDO_FOR
+
+    def undo_end(self, now: float) -> list[Notify]:
+        """Bring back the cook that ended, with its start time and alarms."""
+        return self._bring_back(now) if self.can_undo(now) else []
+
+    def _bring_back(self, now: float) -> list[Notify]:
+        assert self.ended
+        for probe_id, kind, was in self.ended["alarms"]:
+            if p := self.probes.get(probe_id):
+                alarm = p.high if kind == Kind.HIGH_ALARM else p.low
+                alarm.armed, alarm.reminded = True, now
+                alarm.number += 1
+                for key, value in was.items():
+                    setattr(alarm, key, value)
+        for p in self.probes.values():  # hot already, so that isn't news
+            if p.fresh(now) and p.value is not None and p.value >= HOT:
+                p.start_ready = False
+        return self._wake(now)
 
     # Settings
 
@@ -499,19 +709,24 @@ class Engine:
     ) -> list[Notify]:
         """Change a high alarm. Arming one starts a cook."""
         p = self.probes[probe_id]
-        notes = self._change(p, p.high, now, armed, target)
-        if armed and p.in_use:
-            self.alarm_used = True
-            notes += self.start(now)
-        return notes
+        return self._change(p, p.high, now, armed, target) + self._armed(p, armed, now)
 
     def set_low(
         self, probe_id: str, now: float,
         armed: bool | None = None, target: float | None = None,
     ) -> list[Notify]:
-        """Change a low alarm. It waits until the probe has been above the target."""
+        """Change an ambient probe's low alarm. Arming it starts a cook too.
+
+        It waits until the probe has been above the target.
+        """
         p = self.probes[probe_id]
-        return self._change(p, p.low, now, armed, target)
+        return self._change(p, p.low, now, armed, target) + self._armed(p, armed, now)
+
+    def _armed(self, p: Probe, armed: bool | None, now: float) -> list[Notify]:
+        if not armed or not p.in_use:
+            return []
+        self.alarm_used = True
+        return self.start(now)
 
     def _change(
         self, p: Probe, alarm: Alarm, now: float,
@@ -539,7 +754,7 @@ class Engine:
             alarm.ready = current is not None and current > alarm.target
         notes = self._check_alarm(p, alarm, now) if current is not None and p.in_use else []
         if had_triggered and not alarm.triggered:
-            notes.append(Notify(Kind.HANDLED, p.id, alarm=alarm.kind))
+            notes.append(Notify(Kind.HANDLED, p.id, about=alarm.kind))
         return notes
 
     def _reset_almost(self, p: Probe, now: float) -> None:
@@ -562,15 +777,14 @@ class Engine:
         if in_use == p.in_use:
             return []
         p.in_use = in_use
+        p.contact = not self.silent(p, now)
         p.seen_in_cook = in_use and self.active and p.fresh(now)
         p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= HOT
         p.cold_since = None
         notes: list[Notify] = []
         for alarm in p.alarms:
             notes += self._restart(p, alarm, now)
-        if in_use and p.high.armed:
-            notes += self.set_high(probe_id, now, armed=True)
-        return notes
+        return notes + self._armed(p, in_use and p.armed, now)
 
     def apply_master(self, now: float) -> list[Notify]:
         """Set and arm the master target on every meat probe in use, once."""

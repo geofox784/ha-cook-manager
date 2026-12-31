@@ -8,6 +8,7 @@ from custom_components.cook_manager.engine import (
     EndReason,
     Engine,
     Kind,
+    Mode,
     Notify,
     Probe,
     Role,
@@ -319,13 +320,27 @@ def test_hot_meat_without_alarm_asks_once():
     assert s.kinds() == [Kind.HOT_NO_ALARM] * 2
 
 
-def test_alarm_left_armed_starts_next_cook():
-    s = Sim().alarm(target=150).run(30, red=ramp(40, 151, 30)).run(40)
-    assert not s.e.active and s.e.probes["red"].high.armed
-    s.run(60, red=40)
-    assert not s.e.active
-    s.run(20, red=ramp(40, 120, 20))
+def test_arming_a_low_alarm_starts_a_cook_and_keeps_it():
+    s = pit()
+    s.take(s.e.set_low("pit", s.t, True, 225))
     assert s.e.active
+    s.alarm("pit", 275).take(s.e.set_high("pit", s.t, armed=False))
+    assert s.run(20, pit=250).e.active
+    s.take(s.e.set_low("pit", s.t, armed=False))
+    assert not s.run(6, pit=250).e.active
+
+
+def test_start_time_can_be_moved():
+    s = Sim()
+    with pytest.raises(ValueError, match="no_cook"):
+        s.e.set_started(s.t, s.t)
+    s.alarm().run(30, red=150)
+    s.e.set_started(s.t - 10 * 3600, s.t)
+    assert s.e.started == s.t - 10 * 3600 and s.run(5, red=150).e.active
+    s.e.set_started(s.t - 60, s.t)
+    with pytest.raises(ValueError, match="future"):
+        s.e.set_started(s.t + 60, s.t)
+    assert s.e.started == s.t - 60
 
 
 def test_ambient_starts_cook_and_unused_probe_does_not():
@@ -341,11 +356,81 @@ def test_cold_brisket_does_not_end_the_cook():
     assert s.e.active and s.notes == []
 
 
-def test_cools_down_and_ends_keeping_alarm():
+def test_cools_down_and_ends_disarming_alarm():
     s = Sim().alarm(target=203).run(60, red=ramp(40, 160, 60)).run(20, red=ramp(160, 70, 10))
     assert not s.e.active
     assert s.notes[-1].reason is EndReason.COLD
-    assert s.e.probes["red"].high.armed
+    p = s.e.probes["red"]
+    assert not p.high.armed and p.high.target == 203
+
+
+def test_undo_brings_back_the_cook_its_start_and_its_alarms():
+    s = Sim(Probe("red"), Probe("blue"), Probe("pit", Role.AMBIENT), extras=True)
+    s.alarm("red", 150).alarm("blue", 140).run(20, red=120, blue=145, pit=250)
+    s.e.set_low("pit", s.t, True, 225)
+    s.take(s.e.set_high("red", s.t, armed=False))
+    started, cook = s.e.started, s.e.cook_id
+    s.run(20, red=70, blue=70, pit=250)
+    assert not s.e.active and s.notes[-1].reason is EndReason.COLD
+    assert not any(p.armed for p in s.e.probes.values())
+    s.notes.clear()
+    new = Sim(*(Probe(p.id, p.role) for p in s.e.probes.values()), extras=True)
+    new.e.load(s.e.dump())  # a restart in between
+    new.t = s.t + 600
+    new.take(new.e.undo_end(new.t))
+    assert new.kinds() == [Kind.HANDLED]  # the notification with the button
+    assert (new.e.active, new.e.started, new.e.cook_id) == (True, started, cook)
+    red, blue, p = new.e.probes.values()
+    assert [red.armed, blue.armed, p.high.armed, p.low.armed] == [False, True, False, True]
+    assert blue.high.triggered  # it had gone off, so reminders carry on
+    new.notes.clear()
+    new.run(30, red=70, blue=70, pit=250)
+    assert new.e.active and all(n.reminder for n in new.notes)  # doesn't end again at once
+    assert new.take(new.e.undo_end(new.t)) == []
+
+
+def test_undo_is_gone_after_a_new_cook_or_half_a_day():
+    s = Sim().alarm().run(5, red=150)
+    s.take(s.e.end(s.t))
+    assert s.e.can_undo(s.t) and not s.e.can_undo(s.t + 13 * 3600)
+    s.alarm()
+    assert not s.e.can_undo(s.t)
+
+
+def test_ending_from_an_alert_offers_undo_only_if_others_were_armed():
+    s = Sim(Probe("red"), Probe("blue")).alarm("red", 150).alarm("blue").run(5, red=151, blue=140)
+    s.notes.clear()
+    s.take(s.e.end_from_alert(s.t, s.e.probes["red"].high))
+    assert s.kinds() == [Kind.HANDLED, Kind.COOK_ENDED]
+    assert s.notes[-1].reason is EndReason.BY_HAND
+    s.take(s.e.undo_end(s.t))
+    s.take(s.e.set_high("blue", s.t, armed=False))
+    s.notes.clear()
+    s.take(s.e.end_from_alert(s.t, s.e.probes["red"].high))
+    assert s.kinds() == [Kind.HANDLED]
+
+
+def test_probe_that_returns_hot_brings_the_cook_back():
+    s = Sim().alarm().run(30, red=150).run(35)
+    started = s.e.started
+    assert s.kinds() == [Kind.PROBE_SILENT, Kind.COOK_ENDED] and not s.e.active
+    s.run(1, red=160)
+    assert s.kinds()[2:] == [Kind.COOK_RESUMED]
+    assert s.e.active and s.e.started == started and s.e.probes["red"].high.armed
+    s.run(1, red=204)
+    assert s.kinds()[-1] is Kind.HIGH_ALARM
+
+
+def test_a_long_custom_time_also_delays_the_end():
+    s = Sim(Probe("red", mode=Mode.CUSTOM, custom_after=3600)).alarm().run(5, red=150).run(55)
+    assert s.e.active and s.run(6).kinds() == [Kind.PROBE_SILENT, Kind.COOK_ENDED]
+
+
+def test_probe_that_returns_cold_does_not():
+    s = Sim().alarm().run(30, red=150).run(35).run(5, red=70)
+    assert not s.e.active
+    s.run(10, red=ramp(70, 150, 10))  # the next cook
+    assert s.kinds()[-1] is Kind.HOT_NO_ALARM and not s.e.active
 
 
 def test_probe_put_in_charger_ends_the_cook():
@@ -378,6 +463,7 @@ def test_gateway_outage_warns_once_and_only_ends_after_two_hours():
 def test_frozen_wired_reading_is_not_fresh():
     s = Sim(Probe("pit", Role.AMBIENT)).run(10, pit=200)
     s.gateway_up = False
+    s.alarm("pit", 275)
     frozen = s.t
     for _ in range(20):
         s.t += 30
@@ -391,6 +477,95 @@ def test_silent_probe_warns_and_recovers():
     assert s.kinds() == [Kind.PROBE_SILENT] and s.e.active
     s.run(5, red=151, blue=150).run(5, blue=150)
     assert s.kinds() == [Kind.PROBE_SILENT] * 2
+
+
+@pytest.mark.parametrize(("mode", "seconds"), [
+    (Mode.RFX_1, 75), (Mode.RFX_1_5, 120), (Mode.RFX_3, 240), (Mode.CUSTOM, 600)])
+def test_dropout_alert_time(mode, seconds):
+    s = Sim(Probe("red", mode=mode, custom_after=600)).alarm().run(5, red=150)
+    s.run(seconds / 60, step=5)
+    assert s.notes == []
+    assert s.run(0.2, step=5).kinds() == [Kind.PROBE_SILENT]
+
+
+def test_only_probes_with_an_armed_alarm_alert():
+    s = Sim(Probe("red"), Probe("blue")).alarm("red").run(5, red=150, blue=90)
+    assert s.run(10, red=150).notes == []
+    s.alarm("blue")  # it was already silent
+    assert s.run(10, red=150).notes == []
+    s.run(1, red=150, blue=90).run(10, red=150)
+    assert s.kinds() == [Kind.PROBE_SILENT]
+
+
+def test_dropout_goes_by_last_seen():
+    s = Sim().alarm().run(5, red=150)
+    for _ in range(40):
+        s.t += 30
+        s.e.gateway_seen(s.t)
+        s.e.heard("red", s.t, s.t)
+        s.take(s.e.tick(s.t))
+    assert s.notes == [] and s.e.probes["red"].last < s.t - 600
+
+
+def test_restart_does_not_count_as_silence():
+    s = Sim(Probe("red", mode=Mode.RFX_1)).alarm().run(5, red=150)
+    new = Sim(Probe("red"))
+    new.e.load(s.e.dump())
+    new.t = new.e.since = s.t + 3600
+    assert new.e.probes["red"].mode is Mode.RFX_1
+    assert new.run(1).notes == [] and new.e.active
+    assert new.run(1).kinds() == [Kind.PROBE_SILENT]
+
+
+def test_gateway_going_down_is_one_alert():
+    s = Sim(Probe("a", mode=Mode.RFX_1), Probe("b", mode=Mode.RFX_1), Probe("c"))
+    s.e.gateway_stale_after = 90
+    for i in "abc":
+        s.alarm(i)
+    s.run(5, a=150, b=150, c=150)
+    s.gateway_up = False
+    s.run(20, step=5)
+    assert s.kinds() == [Kind.GATEWAY_SILENT]
+    s.gateway_up = True
+    s.run(1, step=5).run(20, a=150, b=150)  # c doesn't come back
+    assert [(n.kind, n.probe_id) for n in s.notes[1:]] == [(Kind.PROBE_SILENT, "c")]
+
+
+def test_all_probes_silent_without_a_gateway_is_an_outage():
+    s = Sim(Probe("red"), Probe("blue"), gateway=False).alarm("red").alarm("blue")
+    s.run(5, red=150, blue=150).run(60)
+    assert s.kinds() == [Kind.ALL_SILENT] and s.e.active
+    s.run(2, red=150, blue=150).run(20, blue=150)
+    assert s.kinds() == [Kind.ALL_SILENT, Kind.PROBE_SILENT]
+
+
+def reports(s, every, count=5, change=0.0, start=150.0):
+    for i in range(count):
+        s.t += every
+        s.take(s.e.observe("red", s.t, {"tip": start + i * change, "handle": 90.0}))
+    return s
+
+
+@pytest.mark.parametrize(("every", "looks"), [
+    (31, Mode.RFX_1), (62, Mode.RFX_1_5), (184, None), (100, None)])
+def test_mode_suggestion(every, looks):
+    s = reports(Sim(), every)
+    assert s.e.probes["red"].suggested is looks
+    assert [n.mode for n in s.notes] == ([looks] if looks else [])
+
+
+def test_mode_suggestion_ignores_changing_temperatures_and_custom():
+    assert reports(Sim(), 30, change=1.2).notes == []
+    assert reports(Sim(Probe("red", mode=Mode.CUSTOM)), 30).notes == []
+    assert reports(Sim(), 30, count=3).notes == []  # only two gaps
+
+
+def test_mode_suggestion_goes_away():
+    s = reports(Sim(), 30)
+    s.take(s.e.set_mode("red", Mode.RFX_1))
+    assert s.kinds() == [Kind.MODE_MISMATCH, Kind.HANDLED]
+    assert reports(s, 30).kinds() == [Kind.MODE_MISMATCH, Kind.HANDLED]
+    assert reports(s, 180).kinds()[2:] == [Kind.MODE_MISMATCH]
 
 
 def test_disarming_alarms_ends_after_grace_only_if_one_was_used():

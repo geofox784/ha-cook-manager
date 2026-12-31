@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.core import Event, callback
 
 from .const import CONF_NOTIFY
-from .engine import EndReason, Kind, Notify, Role
+from .engine import MODES, EndReason, Kind, Mode, Notify, Role
 
 if TYPE_CHECKING:
     from .manager import Manager
@@ -27,13 +27,23 @@ _ICONS = {
     Kind.HOT_NO_ALARM: "mdi:thermometer-plus",
     Kind.PROBE_SILENT: "mdi:signal-off",
     Kind.GATEWAY_SILENT: "mdi:router-wireless-off",
+    Kind.ALL_SILENT: "mdi:router-wireless-off",
+    Kind.MODE_MISMATCH: "mdi:timer-alert-outline",
     Kind.COOK_ENDED: "mdi:grill-outline",
+    Kind.COOK_RESUMED: "mdi:grill",
 }
+# What should arrive at once, even on a phone that is asleep
+_URGENT = (
+    Kind.HIGH_ALARM, Kind.LOW_ALARM, Kind.ALMOST_DONE, Kind.TOO_HOT,
+    Kind.PROBE_SILENT, Kind.GATEWAY_SILENT, Kind.ALL_SILENT,
+)
+MODE_NAMES = {Mode.RFX_1: "1°", Mode.RFX_1_5: "1.5°", Mode.RFX_3: "3°"}
 _REASONS = {
     EndReason.COLD: "All probes have cooled down.",
     EndReason.PUT_AWAY: "The probes have stopped reporting.",
-    EndReason.ALARMS_OFF: "All high alarms are disarmed.",
+    EndReason.ALARMS_OFF: "All alarms were disarmed.",
     EndReason.OUTAGE: "Nothing has been heard for two hours.",
+    EndReason.BY_HAND: "You ended it from an alert.",
 }
 
 
@@ -42,7 +52,9 @@ _RAISE = {"°F": ("+5 °F", 5.0), "°C": ("+3 °C", 5.4)}
 
 
 def _ago(seconds: float | None) -> str:
-    return "a while" if seconds is None else f"{max(1, round(seconds / 60))} min"
+    if seconds is None:
+        return "a while"
+    return f"{round(seconds)} seconds" if seconds < 120 else f"{round(seconds / 60)} min"
 
 
 class Notifications:
@@ -55,10 +67,10 @@ class Notifications:
     async def async_send(self, note: Notify) -> None:
         """Send a notification to every chosen phone."""
         if note.kind is Kind.HANDLED:
-            assert note.alarm
+            assert note.about
             await self._send({
                 "message": "clear_notification",
-                "data": {"tag": self._tag(note.alarm, note.probe_id)},
+                "data": {"tag": self._tag(note.about, note.probe_id)},
             })
             return
         title, message, buttons = self._content(note)
@@ -71,13 +83,15 @@ class Notifications:
                 for verb, token, text in buttons
             ],
         }
-        if note.kind in (Kind.HIGH_ALARM, Kind.LOW_ALARM, Kind.ALMOST_DONE, Kind.TOO_HOT):
+        if note.kind in _URGENT:
             data |= {"ttl": 0, "priority": "high"}
             if note.kind is Kind.TOO_HOT:
                 assert note.probe_id
                 critical = self.manager.limit_critical(note.probe_id)
             else:
-                critical = self.manager.engine.critical and note.kind is not Kind.ALMOST_DONE
+                critical = self.manager.engine.critical and note.kind in (
+                    Kind.HIGH_ALARM, Kind.LOW_ALARM
+                )
             if critical:
                 # iPhone, then Android: sound even in silent mode or Do Not Disturb
                 data["push"] = {
@@ -94,6 +108,8 @@ class Notifications:
         """Return what decides which earlier notification a new one replaces."""
         if kind is Kind.ALMOST_DONE:
             kind = Kind.HIGH_ALARM  # the alarm itself takes its place
+        if kind is Kind.COOK_RESUMED:
+            kind, probe_id = Kind.COOK_ENDED, None  # which it undoes
         return f"cook_manager_{kind}_{probe_id or ''}"
 
     async def _send(self, content: dict[str, Any]) -> None:
@@ -119,7 +135,11 @@ class Notifications:
         engine = manager.engine
         name = manager.probe_name(note.probe_id) if note.probe_id else ""
         cook = str(engine.cook_id)
-        end = [("ENDCOOK", cook, "End cook")] if engine.active else []
+        end: list[tuple[str, str, str]] = []
+        if engine.active:
+            alarm = {Kind.HIGH_ALARM: "high", Kind.LOW_ALARM: "low"}.get(note.kind)
+            token = f"{cook}_{note.probe_id}_{alarm}" if alarm else cook
+            end = [("ENDCOOK", token, "End cook")]
         show = manager.format_temperature
         match note.kind:
             case Kind.HIGH_ALARM | Kind.LOW_ALARM:
@@ -153,21 +173,52 @@ class Notifications:
                     f"{name} stopped reporting",
                     f"The last reading was {show(note.value)}, {_ago(note.age)} ago. "
                     "Its alarm can't sound until it's back.",
-                    [],
+                    end,
                 )
             case Kind.GATEWAY_SILENT:
                 return (
                     "Lost contact with the gateway",
                     f"Nothing for {_ago(note.age)}. Alarms can't sound until it's back. "
                     "Check its power and Wi-Fi.",
-                    [("ENDCOOK", cook, "End cook")],
+                    end,
+                )
+            case Kind.ALL_SILENT:
+                return (
+                    "All probes stopped reporting",
+                    f"Nothing for {_ago(note.age)}. Alarms can't sound until they're back. "
+                    "Check the power and Wi-Fi of whatever receives them.",
+                    end,
+                )
+            case Kind.MODE_MISMATCH:
+                assert note.probe_id and note.mode
+                looks, every = MODE_NAMES[note.mode], round(MODES[note.mode][0])
+                probe = engine.probes[note.probe_id]
+                return (
+                    f"{name} looks like it's in {looks} mode",
+                    f"It reports about every {every if every < 120 else every // 60} "
+                    f"{'seconds' if every < 120 else 'minutes'}, but its dropout alert is set for "
+                    f"{MODE_NAMES.get(probe.mode, 'another')} mode. Switching "
+                    + ("makes that alert come sooner."
+                       if MODES[note.mode][1] < probe.silent_after else "avoids false alerts."),
+                    [("SETMODE", f"{note.probe_id}_{note.mode}", f"Switch to {looks} mode")],
                 )
             case Kind.COOK_ENDED:
                 assert note.reason
                 return (
-                    "End of cook detected",
-                    _REASONS[note.reason],
-                    [("RESUME", cook, "Resume cooking")],
+                    "Cook ended",
+                    f"{_REASONS[note.reason]} " + (
+                        "Every alarm is now disarmed. Undo brings back the cook and its alarms."
+                        if engine.ended and engine.ended["alarms"]
+                        else "Undo brings back the cook."
+                    ),
+                    [("UNDOEND", cook, "Undo")],
+                )
+            case Kind.COOK_RESUMED:
+                return (
+                    "Cook resumed",
+                    f"{name} is reporting again, at {show(note.value)}. "
+                    "The cook and its alarms are back.",
+                    end,
                 )
 
     def _alarm_content(
@@ -211,9 +262,15 @@ class Notifications:
         now = manager.now()
 
         if verb == "ENDCOOK" and this_cook and engine.active:
-            manager.apply(engine.end(now))
-        elif verb == "RESUME" and this_cook and not engine.active:
-            manager.apply(engine.start(now))
+            probe = engine.probes.get(token[1]) if len(token) == 3 else None
+            alarm = probe and (probe.high if token[2] == "high" else probe.low)
+            manager.apply(engine.end_from_alert(now, alarm))
+        elif verb == "UNDOEND" and this_cook and not engine.active:
+            manager.apply(engine.undo_end(now))
+        elif verb == "SETMODE" and token[0] in engine.probes:
+            mode = Mode("_".join(token[1:]))
+            if engine.probes[token[0]].suggested is mode:  # or it's an old notification
+                manager.apply(engine.set_mode(token[0], mode))
         elif verb in ("RAISE", "DISARM") and len(token) == 3:
             probe = engine.probes.get(token[0])
             alarm = probe and (probe.high if token[1] == "high" else probe.low)

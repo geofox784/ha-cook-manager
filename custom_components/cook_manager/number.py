@@ -15,7 +15,7 @@ from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .engine import Engine, Probe, Role
+from .engine import Engine, Mode, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager
 
@@ -117,7 +117,10 @@ async def async_setup_entry(
     async_add_entities([MasterTarget(manager, "master_target")])
     async_add_entities(Setting(manager, d) for d in SETTINGS)
     for probe_id, probe in manager.engine.probes.items():
-        numbers: list[NumberEntity] = [HighTarget(manager, probe_id, "high_target")]
+        numbers: list[NumberEntity] = [
+            HighTarget(manager, probe_id, "high_target"),
+            DropoutTime(manager, probe_id, "dropout_time"),
+        ]
         if probe.role is Role.AMBIENT:
             numbers.append(LowTarget(manager, probe_id, "low_target"))
             numbers += [AmbientSetting(manager, probe_id, d) for d in AMBIENT_SETTINGS]
@@ -215,3 +218,24 @@ class AmbientSetting(ProbeEntity, NumberEntity):
         """Change the setting."""
         self.entity_description.set(self.probe, self.entity_description.side, value)
         self.manager.apply()
+
+
+class DropoutTime(ProbeEntity, NumberEntity):
+    """How long the probe may be silent, for the Custom choice."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_class = NumberDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_native_min_value = 0.5
+    _attr_native_max_value = 120
+    _attr_native_step = 0.25
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def native_value(self) -> float:
+        """Return the time."""
+        return self.probe.custom_after / 60
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the time, and use it."""
+        self.manager.apply(self.engine.set_mode(self.probe_id, Mode.CUSTOM, value * 60))

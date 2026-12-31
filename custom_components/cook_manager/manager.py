@@ -35,12 +35,14 @@ from .const import (
     SUBENTRY_PROBE,
     THERMOWORKS,
 )
-from .engine import Engine, Notify, Probe, Role
+from .engine import Engine, Mode, Notify, Probe, Role
 from .notifications import ACTION_EVENT, Notifications
 from .reading_log import ReadingLog
 
-TICK = timedelta(seconds=15)
+TICK = timedelta(seconds=5)
 MIN_STALE = 180.0
+MIN_GATEWAY_STALE = 90.0  # a gateway reports every 30 seconds, so this allows one lost report
+GATEWAY_TRANSMIT = 60.0  # the longest it can be set to, for when we don't know
 FAHRENHEIT = UnitOfTemperature.FAHRENHEIT
 
 type CookManagerEntry = ConfigEntry[Manager]
@@ -82,7 +84,8 @@ class Manager:
             if s.subentry_type == SUBENTRY_PROBE
         }
         self._by_entity = {s.data[CONF_TEMPERATURE]: i for i, s in self.subentries.items()}
-        self._inside: dict[str, list[str]] = {}  # each probe's sensors, to find the hottest
+        self._sensors: dict[str, list[str]] = {}  # every sensor in each probe
+        self._inside: dict[str, list[str]] = {}  # the same, for probes with a limit
         for probe_id, sub in self.subentries.items():
             role = Role(sub.data[CONF_ROLE])
             probe = self.engine.probes[probe_id] = Probe(probe_id, role)
@@ -90,12 +93,15 @@ class Manager:
                 probe.high.target = 275.0
             entity_id = sub.data[CONF_TEMPERATURE]
             # Probes added before 0.1.3 have no choice saved, so they get the rated limit
+            # An RFX MEAT ships in 3° mode. What it's really set to can't be read
+            probe.mode = Mode.RFX_3 if thermoworks.is_rfx_meat(hass, entity_id) else Mode.CUSTOM
+            self._sensors[probe_id] = thermoworks.sensors_inside(hass, entity_id)
             probe.limit = (
                 sub.data[CONF_LIMIT] if CONF_LIMIT in sub.data
                 else thermoworks.rated_limit(hass, entity_id)
             )
             if probe.limit is not None:
-                self._inside[probe_id] = thermoworks.sensors_inside(hass, entity_id)
+                self._inside[probe_id] = self._sensors[probe_id]
         self.logs = {
             probe_id: ReadingLog(
                 hass, entity_id, self._sibling(entity_id, "-last-seen"),
@@ -111,6 +117,7 @@ class Manager:
         """Restore the last session and start listening."""
         if saved := await self._store.async_load():
             self.engine.load(saved)
+        self.engine.since = self.now()  # nothing could be heard while we weren't running
         entry, options = self.entry, self.entry.options
         entities = list(self._by_entity)
         if entities:
@@ -191,8 +198,12 @@ class Manager:
         self._read(event.data["entity_id"], event.data["new_state"])
 
     @staticmethod
-    def _measured(new: State | None) -> tuple[float, float] | None:
-        """Return a reading in °F and when it was measured, or None if there isn't one."""
+    def _measured(new: State | None) -> tuple[float, float, float] | None:
+        """Return a reading in °F, when it was measured and when its probe was last seen.
+
+        A probe can be seen without a new measurement. But without any reading it doesn't count
+        as seen: a probe wired to a gateway can be unplugged while the gateway is still there.
+        """
         value = _number(new)
         if new is None or value is None:
             return None
@@ -200,21 +211,21 @@ class Manager:
         if unit not in TemperatureConverter.VALID_UNITS:
             return None
         # Prefer when the source says it measured this. A frozen value keeps its old time.
-        at = _timestamp(new.attributes.get("last_telemetry_saved")) or _timestamp(
-            new.attributes.get("last_seen")
-        )
+        seen = _timestamp(new.attributes.get("last_seen"))
+        at = _timestamp(new.attributes.get("last_telemetry_saved")) or seen
         if at is None:
             at = new.last_reported.timestamp()
-        return TemperatureConverter.convert(value, unit, FAHRENHEIT), at
+        return TemperatureConverter.convert(value, unit, FAHRENHEIT), at, max(at, seen or 0)
 
     @callback
     def _read(self, entity_id: str, new: State | None) -> None:
         if (measured := self._measured(new)) is None:
             return  # unavailable: the last reading simply gets older
-        value, at = measured
+        value, at, seen = measured
         probe_id = self._by_entity[entity_id]
         probe = self.engine.probes[probe_id]
         last = probe.last
+        self.engine.heard(probe_id, seen, self.now())
         notes = self.engine.sample(probe_id, value, at, self.now())
         if notes or probe.last != last:
             self.apply(notes, save_in=1 if notes else 30)
@@ -248,13 +259,19 @@ class Manager:
         interval = _number(self.hass.states.get(options.get(CONF_POLLING, "")))
         if interval is not None:
             self._interval = interval
+            self.engine.slow_poll = max(0.0, interval - POLL_SECONDS)
             self._check_interval(interval)
 
         for probe_id, sub in self.subentries.items():
             transmit = self._transmit_interval(sub.data[CONF_TEMPERATURE])
-            self.engine.probes[probe_id].stale_after = self._stale_after(transmit)
-        self.engine.gateway_stale_after = self._stale_after(
-            self._transmit_interval(options.get(CONF_GATEWAY, ""))
+            probe = self.engine.probes[probe_id]
+            probe.stale_after = max(
+                MIN_STALE, (self._interval or 0) + 2 * transmit + 60,
+                probe.silent_after + self.engine.slow_poll,
+            )
+        transmit = self._transmit_interval(options.get(CONF_GATEWAY, "")) or GATEWAY_TRANSMIT
+        self.engine.gateway_stale_after = max(
+            MIN_GATEWAY_STALE, (self._interval or POLL_SECONDS) + 2 * transmit + 15
         )
 
     @callback
@@ -277,9 +294,23 @@ class Manager:
             translation_placeholders=details,
         )
 
-    def _stale_after(self, transmit: float) -> float:
-        """Allow for a missed transmission and a slow poll before calling a reading old."""
-        return max(MIN_STALE, (self._interval or 0) + 2 * transmit + 60)
+    def _observe(self) -> list[Notify]:
+        """Check whether each probe's reports fit its mode.
+
+        This runs on the clock, so the source has updated all of a probe's sensors by then. It
+        needs to know that polling is fast enough to tell one report from the next.
+        """
+        if self._interval is None or self._interval > POLL_SECONDS:
+            return []
+        notes: list[Notify] = []
+        for probe_id, sub in self.subentries.items():
+            main = self._measured(self.hass.states.get(sub.data[CONF_TEMPERATURE]))
+            if main is None:
+                continue
+            sensors = {e: self._measured(self.hass.states.get(e)) for e in self._sensors[probe_id]}
+            temperatures = {e: m[0] for e, m in sensors.items() if m}
+            notes += self.engine.observe(probe_id, main[2], temperatures)
+        return notes
 
     def _transmit_interval(self, entity_id: str) -> float:
         """Return how often the device behind an entity reports, or 0 if unknown."""
@@ -300,7 +331,7 @@ class Manager:
     @callback
     def _on_tick(self, _now: datetime) -> None:
         self._read_others()
-        notes = self.engine.tick(self.now())
+        notes = self._observe() + self.engine.tick(self.now())
         self.apply(notes, save_in=1 if notes else 300)
 
     @callback
