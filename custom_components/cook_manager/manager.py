@@ -21,8 +21,11 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from . import thermoworks
 from .const import (
     CONF_GATEWAY,
+    CONF_LIMIT,
+    CONF_LIMIT_CRITICAL,
     CONF_POLLING,
     CONF_ROLE,
     CONF_TEMPERATURE,
@@ -79,10 +82,20 @@ class Manager:
             if s.subentry_type == SUBENTRY_PROBE
         }
         self._by_entity = {s.data[CONF_TEMPERATURE]: i for i, s in self.subentries.items()}
+        self._inside: dict[str, list[str]] = {}  # each probe's sensors, to find the hottest
         for probe_id, sub in self.subentries.items():
             role = Role(sub.data[CONF_ROLE])
-            target = 203.0 if role is Role.MEAT else 275.0
-            self.engine.probes[probe_id] = Probe(probe_id, role, high_target=target)
+            probe = self.engine.probes[probe_id] = Probe(probe_id, role)
+            if role is Role.AMBIENT:
+                probe.high.target = 275.0
+            entity_id = sub.data[CONF_TEMPERATURE]
+            # Probes added before 0.1.3 have no choice saved, so they get the rated limit
+            probe.limit = (
+                sub.data[CONF_LIMIT] if CONF_LIMIT in sub.data
+                else thermoworks.rated_limit(hass, entity_id)
+            )
+            if probe.limit is not None:
+                self._inside[probe_id] = thermoworks.sensors_inside(hass, entity_id)
         self.logs = {
             probe_id: ReadingLog(
                 hass, entity_id, self._sibling(entity_id, "-last-seen"),
@@ -105,6 +118,9 @@ class Manager:
                 entry.async_on_unload(track(self.hass, entities, self._on_reading))
                 for log in self.logs.values():
                     entry.async_on_unload(track(self.hass, log.entities, log.on_update))
+        for probe_id, inside in self._inside.items():
+            for track in (async_track_state_change_event, async_track_state_report_event):
+                entry.async_on_unload(track(self.hass, inside, self._on_inside(probe_id)))
         if others := [options[k] for k in (CONF_GATEWAY, CONF_POLLING) if k in options]:
             entry.async_on_unload(
                 async_track_state_change_event(self.hass, others, self._on_other)
@@ -118,6 +134,8 @@ class Manager:
         self._read_others()
         for entity_id in entities:
             self._read(entity_id, self.hass.states.get(entity_id))
+        for probe_id in self._inside:
+            self._read_inside(probe_id)
         if self.hass.state is CoreState.running:
             self._check_missing()
         else:
@@ -139,6 +157,10 @@ class Manager:
     def probe_name(self, probe_id: str) -> str:
         """Return a probe's name."""
         return self.subentries[probe_id].title
+
+    def limit_critical(self, probe_id: str) -> bool:
+        """Return whether a probe's "too hot" alert should sound through silent mode."""
+        return self.subentries[probe_id].data.get(CONF_LIMIT_CRITICAL, False)
 
     def format_temperature(self, value: float | None) -> str:
         """Return a temperature in the user's own unit."""
@@ -168,28 +190,48 @@ class Manager:
     def _on_reading(self, event: Event) -> None:
         self._read(event.data["entity_id"], event.data["new_state"])
 
-    @callback
-    def _read(self, entity_id: str, new: State | None) -> None:
+    @staticmethod
+    def _measured(new: State | None) -> tuple[float, float] | None:
+        """Return a reading in °F and when it was measured, or None if there isn't one."""
         value = _number(new)
         if new is None or value is None:
-            return  # unavailable: the last reading simply gets older
+            return None
         unit = new.attributes.get("unit_of_measurement", FAHRENHEIT)
         if unit not in TemperatureConverter.VALID_UNITS:
-            return
+            return None
         # Prefer when the source says it measured this. A frozen value keeps its old time.
         at = _timestamp(new.attributes.get("last_telemetry_saved")) or _timestamp(
             new.attributes.get("last_seen")
         )
         if at is None:
             at = new.last_reported.timestamp()
+        return TemperatureConverter.convert(value, unit, FAHRENHEIT), at
+
+    @callback
+    def _read(self, entity_id: str, new: State | None) -> None:
+        if (measured := self._measured(new)) is None:
+            return  # unavailable: the last reading simply gets older
+        value, at = measured
         probe_id = self._by_entity[entity_id]
         probe = self.engine.probes[probe_id]
         last = probe.last
-        notes = self.engine.sample(
-            probe_id, TemperatureConverter.convert(value, unit, FAHRENHEIT), at, self.now()
-        )
+        notes = self.engine.sample(probe_id, value, at, self.now())
         if notes or probe.last != last:
             self.apply(notes, save_in=1 if notes else 30)
+
+    def _on_inside(self, probe_id: str) -> Callable[[Event], None]:
+        return callback(lambda _event: self._read_inside(probe_id))
+
+    @callback
+    def _read_inside(self, probe_id: str) -> None:
+        """Check the hottest of a probe's sensors against what the probe can take."""
+        probe = self.engine.probes[probe_id]
+        measured = [self._measured(self.hass.states.get(e)) for e in self._inside[probe_id]]
+        current = [m[0] for m in measured if m and self.now() - m[1] <= probe.stale_after]
+        before = probe.too_hot
+        notes = self.engine.check_limit(probe_id, max(current)) if current else []
+        if probe.too_hot != before:
+            self.apply(notes)
 
     @callback
     def _on_other(self, _event: Event) -> None:

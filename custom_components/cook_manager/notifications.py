@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, callback
 
 from .const import CONF_NOTIFY
-from .engine import EndReason, Kind, Notify
+from .engine import EndReason, Kind, Notify, Role
 
 if TYPE_CHECKING:
     from .manager import Manager
@@ -21,6 +22,8 @@ _PREFIX = "COOKMANAGER"
 _ICONS = {
     Kind.HIGH_ALARM: "mdi:thermometer-alert",
     Kind.LOW_ALARM: "mdi:thermometer-low",
+    Kind.ALMOST_DONE: "mdi:thermometer-chevron-up",
+    Kind.TOO_HOT: "mdi:fire-alert",
     Kind.HOT_NO_ALARM: "mdi:thermometer-plus",
     Kind.PROBE_SILENT: "mdi:signal-off",
     Kind.GATEWAY_SILENT: "mdi:router-wireless-off",
@@ -32,6 +35,10 @@ _REASONS = {
     EndReason.ALARMS_OFF: "All high alarms are disarmed.",
     EndReason.OUTAGE: "Nothing has been heard for two hours.",
 }
+
+
+# What the "+5 °F" button says and adds, in °F, for each unit
+_RAISE = {"°F": ("+5 °F", 5.0), "°C": ("+3 °C", 5.4)}
 
 
 def _ago(seconds: float | None) -> str:
@@ -47,10 +54,16 @@ class Notifications:
 
     async def async_send(self, note: Notify) -> None:
         """Send a notification to every chosen phone."""
+        if note.kind is Kind.HANDLED:
+            assert note.alarm
+            await self._send({
+                "message": "clear_notification",
+                "data": {"tag": self._tag(note.alarm, note.probe_id)},
+            })
+            return
         title, message, buttons = self._content(note)
-        hass = self.manager.hass
         data: dict[str, Any] = {
-            "tag": f"cook_manager_{note.kind}_{note.probe_id or ''}",
+            "tag": self._tag(note.kind, note.probe_id),
             "group": "cook_manager",
             "notification_icon": _ICONS[note.kind],
             "actions": [
@@ -58,9 +71,14 @@ class Notifications:
                 for verb, token, text in buttons
             ],
         }
-        if note.kind in (Kind.HIGH_ALARM, Kind.LOW_ALARM):
+        if note.kind in (Kind.HIGH_ALARM, Kind.LOW_ALARM, Kind.ALMOST_DONE, Kind.TOO_HOT):
             data |= {"ttl": 0, "priority": "high"}
-            if self.manager.engine.critical:
+            if note.kind is Kind.TOO_HOT:
+                assert note.probe_id
+                critical = self.manager.limit_critical(note.probe_id)
+            else:
+                critical = self.manager.engine.critical and note.kind is not Kind.ALMOST_DONE
+            if critical:
                 # iPhone, then Android: sound even in silent mode or Do Not Disturb
                 data["push"] = {
                     "interruption-level": "critical",
@@ -69,18 +87,31 @@ class Notifications:
                 data["channel"] = "alarm_stream"
             else:
                 data["push"] = {"interruption-level": "time-sensitive"}
-        for service in self.manager.entry.options.get(CONF_NOTIFY, []):
-            service = service.removeprefix("notify.")
-            if not hass.services.has_service("notify", service):
-                _LOGGER.warning("Can't notify: notify.%s doesn't exist", service)
-                continue
-            try:
-                await hass.services.async_call(
-                    "notify", service,
-                    {"title": title, "message": message, "data": data}, blocking=True,
-                )
-            except Exception:  # one phone failing must not stop the others
-                _LOGGER.exception("Sending to notify.%s failed", service)
+        await self._send({"title": title, "message": message, "data": data})
+
+    @staticmethod
+    def _tag(kind: Kind, probe_id: str | None) -> str:
+        """Return what decides which earlier notification a new one replaces."""
+        if kind is Kind.ALMOST_DONE:
+            kind = Kind.HIGH_ALARM  # the alarm itself takes its place
+        return f"cook_manager_{kind}_{probe_id or ''}"
+
+    async def _send(self, content: dict[str, Any]) -> None:
+        """Send to all phones at once, so one that fails or is slow doesn't hold up the others."""
+        await asyncio.gather(*(
+            self._send_one(service.removeprefix("notify."), content)
+            for service in self.manager.entry.options.get(CONF_NOTIFY, [])
+        ))
+
+    async def _send_one(self, service: str, content: dict[str, Any]) -> None:
+        hass = self.manager.hass
+        if not hass.services.has_service("notify", service):
+            _LOGGER.warning("Can't notify: notify.%s doesn't exist", service)
+            return
+        try:
+            await hass.services.async_call("notify", service, content, blocking=True)
+        except Exception:
+            _LOGGER.exception("Sending to notify.%s failed", service)
 
     def _content(self, note: Notify) -> tuple[str, str, list[tuple[str, str, str]]]:
         """Return the title, message and (verb, token, text) buttons."""
@@ -88,20 +119,23 @@ class Notifications:
         engine = manager.engine
         name = manager.probe_name(note.probe_id) if note.probe_id else ""
         cook = str(engine.cook_id)
-        end = [("ENDCOOK", cook, "End Cook")] if engine.active else []
+        end = [("ENDCOOK", cook, "End cook")] if engine.active else []
         show = manager.format_temperature
         match note.kind:
-            case Kind.HIGH_ALARM:
+            case Kind.HIGH_ALARM | Kind.LOW_ALARM:
+                return self._alarm_content(note, name, end)
+            case Kind.ALMOST_DONE:
                 return (
-                    f"{name} is at {show(note.value)}",
-                    f"It reached its {show(note.target)} target.",
-                    end,
+                    f"{name} is almost done",
+                    f"It's at {show(note.value)}, close to its {show(note.target)} target.",
+                    [],
                 )
-            case Kind.LOW_ALARM:
+            case Kind.TOO_HOT:
                 return (
-                    f"{name} dropped to {show(note.value)}",
-                    f"It fell to its {show(note.target)} low alarm.",
-                    end,
+                    f"{name} is too hot for the probe",
+                    f"Its hottest sensor is at {show(note.value)}, and its limit is "
+                    f"{show(note.target)}. Move it somewhere cooler to avoid damage.",
+                    [],
                 )
             case Kind.HOT_NO_ALARM:
                 assert note.probe_id
@@ -109,10 +143,10 @@ class Notifications:
                 token = f"{note.probe_id}_{probe.episode}"
                 return (
                     f"{name} is heating up",
-                    f"It's at {show(note.value)}. Would you like to arm its high alarm at "
-                    f"{show(probe.high_target)}, or just start a cook?",
-                    [("SETALARM", token, "Arm Alarm"),
-                     ("STARTCOOK", token, "Start Cook")],
+                    f"It's at {show(note.value)} with no alarm. Would you like to arm its high "
+                    f"alarm at {show(probe.high.target)}{', or just start a cook' * (not end)}?",
+                    [("SETALARM", token, "Arm alarm"),
+                     *([] if end else [("STARTCOOK", token, "Start cook")])],
                 )
             case Kind.PROBE_SILENT:
                 return (
@@ -126,15 +160,44 @@ class Notifications:
                     "Lost contact with the gateway",
                     f"Nothing for {_ago(note.age)}. Alarms can't sound until it's back. "
                     "Check its power and Wi-Fi.",
-                    [("ENDCOOK", cook, "End Cook")],
+                    [("ENDCOOK", cook, "End cook")],
                 )
             case Kind.COOK_ENDED:
                 assert note.reason
                 return (
                     "End of cook detected",
                     _REASONS[note.reason],
-                    [("RESUME", cook, "Resume Cooking")],
+                    [("RESUME", cook, "Resume cooking")],
                 )
+
+    def _alarm_content(
+        self, note: Notify, name: str, end: list[tuple[str, str, str]]
+    ) -> tuple[str, str, list[tuple[str, str, str]]]:
+        """Describe a triggered alarm, or remind about one."""
+        assert note.probe_id
+        show = self.manager.format_temperature
+        probe = self.manager.engine.probes[note.probe_id]
+        high = note.kind is Kind.HIGH_ALARM
+        alarm = probe.high if high else probe.low
+        token = f"{note.probe_id}_{'high' if high else 'low'}_{alarm.number}"
+        buttons = list(end)
+        if probe.role is Role.MEAT:
+            unit = self.manager.hass.config.units.temperature_unit
+            buttons.append(("RAISE", token, _RAISE[unit][0]))
+            message = f"It reached its {show(note.target)} target."
+        else:
+            where = "above its high" if high else "below its low"
+            message = f"It's {where} limit of {show(note.target)}."
+            if note.past_for >= 60:
+                message = f"{message[:-1]}, and has been for {_ago(note.past_for)}."
+        buttons.append(("DISARM", token, "Disarm this alarm"))
+        title = f"{name} is at {show(note.value)}"
+        if note.age is not None:
+            title = f"{name} was at {show(note.value)}"
+            message += f" It last reported {_ago(note.age)} ago."
+        if note.reminder:
+            message = f"Reminder: {message[0].lower()}{message[1:]}"
+        return title, message, buttons
 
     @callback
     def handle_action(self, event: Event) -> None:
@@ -151,11 +214,24 @@ class Notifications:
             manager.apply(engine.end(now))
         elif verb == "RESUME" and this_cook and not engine.active:
             manager.apply(engine.start(now))
+        elif verb in ("RAISE", "DISARM") and len(token) == 3:
+            probe = engine.probes.get(token[0])
+            alarm = probe and (probe.high if token[1] == "high" else probe.low)
+            # The number changes with the alarm, so tapping twice or on two phones counts once
+            if not probe or not alarm or not alarm.armed or str(alarm.number) != token[2]:
+                _LOGGER.debug("Ignoring an old notification button")
+            elif verb == "RAISE":
+                step = _RAISE[manager.hass.config.units.temperature_unit][1]
+                manager.apply(engine.set_high(probe.id, now, True, alarm.target + step))
+            elif alarm is probe.high:
+                manager.apply(engine.set_high(probe.id, now, armed=False))
+            else:
+                manager.apply(engine.set_low(probe.id, now, armed=False))
         elif verb in ("SETALARM", "STARTCOOK") and len(token) == 2:
             probe = engine.probes.get(token[0])
             if not probe or str(probe.episode) != token[1] or probe.start_ready:
                 _LOGGER.debug("Ignoring an old notification button")
-            elif verb == "SETALARM" and not probe.high_armed:
+            elif verb == "SETALARM" and not probe.high.armed:
                 manager.apply(engine.set_high(probe.id, now, armed=True))
             elif verb == "STARTCOOK" and not engine.active:
                 manager.apply(engine.start(now))

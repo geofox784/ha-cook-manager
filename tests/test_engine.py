@@ -19,8 +19,10 @@ T0 = 1_800_000_000.0
 class Sim:
     """An engine with a clock."""
 
-    def __init__(self, *probes, gateway=True):
+    def __init__(self, *probes, gateway=True, extras=False):
         self.e = Engine()
+        if not extras:  # keep these out of tests about something else
+            self.e.reminders = self.e.almost_done = False
         self.e.has_gateway = gateway
         for p in probes or (Probe("red"),):
             self.e.probes[p.id] = p
@@ -76,13 +78,133 @@ def test_hovering_at_target_does_not_repeat():
     assert s.kinds() == [Kind.HIGH_ALARM]
 
 
-def test_moving_target_never_fires_by_itself():
-    s = Sim().alarm(target=203).run(5, red=160)
-    s.alarm(target=150).run(5, red=160)  # below the reading
-    s.alarm(target=180).run(5, red=160)  # above it again
-    assert s.notes == []
-    s.run(5, red=181)
+def test_target_at_or_below_the_reading_triggers_at_once():
+    s = Sim().alarm(target=203).run(5, red=160).alarm(target=160)
+    assert s.kinds() == [Kind.HIGH_ALARM] and s.e.probes["red"].high.triggered
+    s.alarm(target=160)  # nothing changed
+    assert len(s.notes) == 1
+    s.alarm(target=150)
+    assert s.kinds() == [Kind.HIGH_ALARM] * 2
+    s.alarm(target=180).run(4, red=160)  # above the reading again
+    assert s.kinds()[2:] == [Kind.HANDLED] and not s.e.probes["red"].high.triggered
+
+
+def test_old_reading_does_not_trigger_a_new_alarm():
+    s = Sim().run(5, red=95).run(10).alarm(target=90)
+    assert s.kinds() == []
+    s.run(1, red=96)
     assert s.kinds() == [Kind.HIGH_ALARM]
+
+
+def test_reminders_repeat_until_handled_even_if_meat_cools_or_goes_silent():
+    s = Sim(extras=True).alarm(target=150).run(2, red=135).run(11, red=151)
+    assert [n.reminder for n in s.notes] == [False, True, True]
+    s.run(5, red=120)
+    assert s.notes[-1].reminder and s.notes[-1].value == 120
+    s.notes.clear()
+    s.run(6)
+    assert [n.kind for n in s.notes if n.reminder] == [Kind.HIGH_ALARM]
+    assert s.notes[-1].age or s.notes[0].age  # it says the reading is old
+    s.notes.clear()
+    s.take(s.e.set_high("red", s.t, armed=False))
+    s.run(4, red=151)
+    assert s.kinds() == [Kind.HANDLED]
+
+
+def test_reminder_settings():
+    s = Sim(extras=True)
+    s.e.reminder_every = 120
+    s.alarm(target=150).run(5, red=151)
+    assert len(s.notes) == 3
+    s.e.reminders = False
+    s.run(30, red=151)
+    assert len(s.notes) == 3 and s.e.probes["red"].high.triggered
+
+
+def test_reminders_stop_when_the_cook_ends_by_itself():
+    s = Sim(extras=True).alarm(target=150).run(10, red=151).run(35)
+    assert s.kinds()[-1] is Kind.COOK_ENDED
+    count = len(s.notes)
+    assert len(s.run(30).notes) == count
+
+
+def test_reminders_carry_on_after_a_restart():
+    s = Sim(extras=True).alarm(target=150).run(1, red=151)
+    new = Sim()
+    new.e.load(s.e.dump())
+    new.t = s.t + 60
+    new.run(5, red=152)
+    assert [n.reminder for n in new.notes] == [True]
+
+
+def test_almost_done_once_before_the_target():
+    s = Sim(extras=True).alarm(target=203).run(30, red=ramp(150, 194, 30)).run(20, red=193.5)
+    assert s.kinds() == [Kind.ALMOST_DONE] and s.notes[0].value >= 193
+    s.alarm(target=200).run(5, red=194)  # already that close when set
+    assert len(s.notes) == 1
+    s.run(1, red=201)
+    assert s.kinds() == [Kind.ALMOST_DONE, Kind.HIGH_ALARM]
+    s = Sim(extras=True)
+    s.e.set_almost(s.t, on=False)
+    assert s.alarm(target=203).run(30, red=ramp(150, 200, 30)).notes == []
+
+
+def pit(**kw):
+    return Sim(Probe("pit", Role.AMBIENT, **kw))
+
+
+def test_ambient_waits_inside_the_window_and_not_past_it():
+    s = pit().alarm("pit", 275).run(5, pit=250).run(9, pit=290)
+    s.run(1, pit=270).run(9, pit=300)  # back in range starts the time again
+    assert s.notes == []
+    s.run(2, pit=290)
+    assert s.kinds() == [Kind.HIGH_ALARM] and s.notes[0].past_for >= 600
+    s.run(1, pit=301).run(5, pit=310)  # worse than it was
+    assert len(s.notes) == 2
+    s.run(1, pit=260)
+    assert not s.e.probes["pit"].high.triggered
+    s = pit().alarm("pit", 275).run(5, pit=250).run(0.5, pit=301)
+    assert s.kinds() == [Kind.HIGH_ALARM]
+
+
+def test_ambient_time_runs_out_between_readings():
+    s = pit().alarm("pit", 275).run(5, pit=250)
+    s.e.probes["pit"].stale_after = 600
+    s.run(8, pit=280).run(3)
+    assert s.kinds() == [Kind.HIGH_ALARM]
+
+
+def test_open_lid_is_fine_but_a_dying_fire_is_not():
+    s = pit()
+    s.e.set_low("pit", s.t, True, 225)
+    s.run(10, pit=250).run(5, pit=205).run(10, pit=245)
+    assert s.notes == []
+    s.run(11, pit=215)
+    assert s.kinds() == [Kind.LOW_ALARM]
+    s.run(5, pit=199)
+    assert s.kinds() == [Kind.LOW_ALARM] * 2
+
+
+def test_ambient_reminders_stop_when_back_in_range():
+    s = pit().alarm("pit", 275).run(1, pit=250)
+    s.e.reminders = True
+    s.run(6, pit=310)
+    assert [n.reminder for n in s.notes] == [False, True]
+    assert len(s.run(20, pit=250).notes) == 2
+
+
+def test_low_alarm_ignores_a_reading_from_the_last_cook():
+    s = pit().run(5, pit=250).run(60)
+    s.e.set_low("pit", s.t, True, 225)
+    assert Kind.LOW_ALARM not in s.run(20, pit=70).kinds()
+
+
+def test_probe_limit_needs_no_alarm_or_cook():
+    s = Sim(Probe("red", in_use=False, limit=212.0))
+    for hottest in (211, 212, 215, 211, 209, 213):
+        s.take(s.e.check_limit("red", hottest))
+    assert s.kinds() == [Kind.TOO_HOT] * 2 and s.notes[0].target == 212
+    assert not s.e.active and s.e.probes["red"].too_hot
 
 
 def test_target_reached_during_outage_still_sounds():
@@ -115,8 +237,20 @@ def test_alarms_saved_by_0_1_1_are_kept():
         "b": old | {"high_enabled": False, "high_armed": True, "start_armed": True},
     }})
     a, b = e.probes.values()
-    assert e.active and (a.high_armed, a.high_ready, a.start_ready) == (True, False, False)
-    assert (b.high_armed, b.high_ready, b.low_armed, b.low_ready) == (False, True, False, True)
+    assert e.active and (a.high.armed, a.high.ready, a.start_ready) == (True, False, False)
+    assert (b.high.armed, b.high.ready, b.low.armed, b.low.ready) == (False, True, False, True)
+
+
+def test_alarms_saved_by_0_1_2_are_kept():
+    e = Sim(Probe("pit", Role.AMBIENT)).e
+    e.load({"cook": {}, "probes": {"pit": {
+        "high_armed": True, "high_target": 260.0, "high_ready": False,
+        "low_armed": False, "low_target": 225.0, "low_ready": True, "start_ready": False,
+    }}})
+    p = e.probes["pit"]
+    assert (p.high.armed, p.high.target, p.high.ready) == (True, 260, False)
+    assert (p.low.armed, p.low.target, p.low.ready) == (False, 225, True)
+    assert p.high.window == 25 and p.high.delay == 600 and not p.start_ready
 
 
 def test_stale_and_repeated_readings_ignored():
@@ -147,25 +281,25 @@ def test_disarmed_alarm_and_muted_probe():
 
 def test_ambient_low_alarm_waits_until_smoker_is_hot():
     s = Sim(Probe("pit", Role.AMBIENT))
-    s.e.set_low("pit", True, 225)
+    s.e.set_low("pit", s.t, True, 225)
     s.run(30, pit=ramp(60, 250, 30))
     assert s.e.active and s.notes == []
-    s.run(10, pit=ramp(250, 210, 10))
+    s.run(10, pit=ramp(250, 190, 10))
     assert s.kinds() == [Kind.LOW_ALARM]
 
 
 def test_alarms_work_without_a_cook():
     s = Sim(Probe("pit", Role.AMBIENT)).run(5, pit=250)
     s.alarm("pit", 275)
-    s.e.set_low("pit", True, 225)
+    s.e.set_low("pit", s.t, True, 225)
     s.e.active = False
-    s.run(5, pit=280).run(5, pit=220)
+    s.run(5, pit=301).run(5, pit=199)
     assert not s.e.active and s.kinds() == [Kind.HIGH_ALARM, Kind.LOW_ALARM]
 
 
 def test_meat_has_no_low_alarm():
     s = Sim()
-    s.e.set_low("red", True, 150)
+    s.e.set_low("red", s.t, True, 150)
     s.alarm(target=203).run(5, red=160).run(5, red=140)
     assert s.notes == []
 
@@ -187,7 +321,7 @@ def test_hot_meat_without_alarm_asks_once():
 
 def test_alarm_left_armed_starts_next_cook():
     s = Sim().alarm(target=150).run(30, red=ramp(40, 151, 30)).run(40)
-    assert not s.e.active and s.e.probes["red"].high_armed
+    assert not s.e.active and s.e.probes["red"].high.armed
     s.run(60, red=40)
     assert not s.e.active
     s.run(20, red=ramp(40, 120, 20))
@@ -211,7 +345,7 @@ def test_cools_down_and_ends_keeping_alarm():
     s = Sim().alarm(target=203).run(60, red=ramp(40, 160, 60)).run(20, red=ramp(160, 70, 10))
     assert not s.e.active
     assert s.notes[-1].reason is EndReason.COLD
-    assert s.e.probes["red"].high_armed
+    assert s.e.probes["red"].high.armed
 
 
 def test_probe_put_in_charger_ends_the_cook():
@@ -252,7 +386,8 @@ def test_frozen_wired_reading_is_not_fresh():
 
 
 def test_silent_probe_warns_and_recovers():
-    s = Sim(Probe("red"), Probe("blue")).alarm().run(5, red=150, blue=150).run(10, blue=150)
+    s = Sim(Probe("red"), Probe("blue")).alarm("red").alarm("blue")
+    s.run(5, red=150, blue=150).run(10, blue=150)
     assert s.kinds() == [Kind.PROBE_SILENT] and s.e.active
     s.run(5, red=151, blue=150).run(5, blue=150)
     assert s.kinds() == [Kind.PROBE_SILENT] * 2
@@ -274,7 +409,7 @@ def test_manual_end_disarms_alarms_keeps_targets_and_is_silent():
     s = Sim().alarm(target=195).run(5, red=150)
     s.take(s.e.end(s.t))
     p = s.e.probes["red"]
-    assert not s.e.active and not p.high_armed and p.high_target == 195
+    assert not s.e.active and not p.high.armed and p.high.target == 195
     assert s.run(30, red=150).notes == []
 
 
@@ -282,7 +417,7 @@ def test_resume_leaves_alarms_disarmed():
     s = Sim().alarm().run(5, red=150)
     s.take(s.e.end(s.t))
     s.take(s.e.start(s.t))
-    assert s.e.active and not s.e.probes["red"].high_armed
+    assert s.e.active and not s.e.probes["red"].high.armed
 
 
 # Master target
@@ -290,9 +425,15 @@ def test_resume_leaves_alarms_disarmed():
 def test_apply_master_is_one_time_and_meat_in_use_only():
     e = Sim(Probe("a"), Probe("b", in_use=False), Probe("pit", Role.AMBIENT)).e
     e.master_target = 165
-    e.apply_master()
+    e.apply_master(T0)
     e.master_target = 180
-    assert [p.high_target for p in e.probes.values()] == [165, 203, 203]
+    assert [p.high.target for p in e.probes.values()] == [165, 203, 203]
+    assert [p.high.armed for p in e.probes.values()] == [True, False, False]
+
+
+def test_prompt_also_comes_during_a_cook():
+    s = Sim(Probe("red"), Probe("blue")).alarm("red").run(30, red=60, blue=ramp(70, 130, 30))
+    assert s.kinds() == [Kind.HOT_NO_ALARM] and s.notes[0].probe_id == "blue"
 
 
 # Rate of rise

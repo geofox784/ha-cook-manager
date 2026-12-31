@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/cook_manager/brand/dark_logo@2x.png">
+  <img src="custom_components/cook_manager/brand/logo@2x.png" alt="Cook Manager" width="300">
+</picture>
+
 # Cook Manager for Home Assistant
 
 > [!WARNING]
@@ -42,15 +47,30 @@ The time buttons are remembered separately on each device.
 | | |
 |---|---|
 | **A cook starts** | when you arm a high alarm or press Start cook; when a probe with an armed alarm passes 100 °F; or when an ambient probe passes 100 °F |
-| **It asks first** | when a meat probe with no armed alarm passes 100 °F and no cook is running |
+| **It asks first** | when a meat probe with no armed alarm passes 100 °F, whether or not a cook is running |
 | **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 5 minutes after the last high alarm is disarmed; or after 2 hours of hearing nothing |
 | **It never ends** | because meat is still cold, or during a gateway outage of less than 2 hours |
 | **End Cook** | disarms the alarms and keeps their targets |
 | **Ending by itself** | leaves alarms armed, so a mistake can't silence one |
-| **An armed alarm triggers** | once each time a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Moving the target past the reading doesn't trigger it |
-| **Low alarms** | are only for ambient probes, and wait until the probe has been above the target |
-| **Critical alerts** | are off by default. Turn them on to have triggered temperature alarms sound through silent mode and Focus |
+| **Setting a target** | arms the alarm, for one probe or for all meat probes |
+| **A meat alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
+| **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
+| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. They stop if the cook ends by itself |
+| **"Almost done"** | comes 10 °F before a meat target |
+| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 10 minutes in a row past it by less. Its reminders stop when the temperature is back in range |
+| **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
+| **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
+| **Critical alerts** | are off by default. Turn them on to have triggered temperature alarms sound through silent mode and Focus. A probe's maximum has its own choice, under *Change probe* |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
+
+The reminders, the "almost done" alert and each ambient alarm's window and time can be changed
+on the Cook Manager and probe device pages.
+
+### Automations
+
+Each probe has a *High alarm triggered* and a *Too hot* binary sensor, and ambient probes also
+have *Low alarm triggered*. Use them to switch on lights, speakers or a siren. A triggered
+sensor stays on until the alarm is dealt with, even if the probe's notifications are off.
 
 ### Polling
 

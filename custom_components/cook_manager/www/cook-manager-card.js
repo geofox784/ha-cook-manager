@@ -202,10 +202,10 @@ class CookManagerCard extends HTMLElement {
   _buildProbe(p) {
     const dot = () => el("span", { className: "dot", style: `background:${p.color}` });
     const t = this._ui.probes[p.id] = {};
-    const alarm = (sw, target, label) => {
+    const alarm = (sw, target, triggered, label) => {
       const text = el("span");
       const bell = el("button", { className: "bell", onclick: () => this._toggle(sw) }, el("ha-icon"), text);
-      (t.alarms ??= []).push({ sw, label, bell, text });
+      (t.alarms ??= []).push({ sw, triggered, label, bell, text });
       return el("div", { className: "alarm" }, bell, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`));
     };
     t.temp = el("span", { className: "temp" }); t.rate = el("span", { className: "rate" });
@@ -213,8 +213,8 @@ class CookManagerCard extends HTMLElement {
       el("div", { className: "top" }, dot(), el("span", { className: "name", textContent: p.name }),
         el("button", { className: "off", textContent: "Remove", title: "Leave this probe out of the cook", onclick: () => this._call(p.in_use, "turn_off") })),
       el("button", { className: "read", onclick: () => this._info(p.temperature) }, t.temp, t.rate),
-      alarm(p.high_alarm, p.high_target, "High alarm"),
-      p.low_alarm && alarm(p.low_alarm, p.low_target, "Low alarm"));
+      alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm"),
+      p.low_alarm && alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm"));
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(), p.name);
     this._ui.idle.append(t.chip);
     return t.tile;
@@ -258,7 +258,7 @@ class CookManagerCard extends HTMLElement {
     const start = Date.parse(this._state(hub.cook_started)?.state);
     setText(ui.title, active ? "Cooking" : "No cook running");
     const lost = active && hub.gateway_connected && this._state(hub.gateway_connected)?.state === "off";
-    setText(ui.sub, lost ? "No contact with the gateway" : active && start ? duration(Date.now() - start) : "Arm an alarm or press Start cook");
+    setText(ui.sub, lost ? "No contact with the gateway" : active && start ? duration(Date.now() - start) : "Set a target or press Start cook");
     ui.sub.classList.toggle("warn", !!lost);
     if (!active && this._sure) { clearTimeout(this._sure); this._sure = null; }
     setText(ui.main, !active ? "Start cook" : this._sure ? "Tap again to end" : "End cook");
@@ -280,15 +280,16 @@ class CookManagerCard extends HTMLElement {
       t.tile.classList.toggle("old", !fresh);
       const rate = num(this._state(p.rate_of_rise));
       const unit = this._state(p.rate_of_rise)?.attributes.unit_of_measurement ?? "";
-      setText(t.rate, !fresh ? (shown == null ? "No reading yet" : "Not reporting")
+      const hot = this._on(p.too_hot);
+      t.rate.classList.toggle("warn", hot);
+      setText(t.rate, hot ? "Too hot for the probe" : !fresh ? (shown == null ? "No reading yet" : "Not reporting")
         : rate == null ? "Working out the rate" : `${rate > 1 ? "▲" : rate < -1 ? "▼" : "▬"} ${Math.abs(rate).toFixed(0)} ${unit}`);
-      const high = num(this._state(p.high_target));
-      t.tile.classList.toggle("hit", fresh && this._on(p.high_alarm) && temp != null && high != null && temp >= high);
+      t.tile.classList.toggle("hit", hot || t.alarms.some((a) => this._on(a.triggered)));
       for (const a of t.alarms) {
-        const on = this._on(a.sw);
+        const on = this._on(a.sw), ringing = this._on(a.triggered);
         a.bell.ariaPressed = String(on);
-        a.bell.firstChild.setAttribute("icon", on ? "mdi:bell" : "mdi:bell-off-outline");
-        setText(a.text, `${a.label} ${on ? "armed" : "disarmed"}`);
+        a.bell.firstChild.setAttribute("icon", ringing ? "mdi:bell-ring" : on ? "mdi:bell" : "mdi:bell-off-outline");
+        setText(a.text, `${a.label} ${ringing ? "triggered" : on ? "armed" : "disarmed"}`);
       }
     }
     ui.idle.hidden = !idle;

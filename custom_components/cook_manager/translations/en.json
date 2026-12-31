@@ -15,6 +15,17 @@
           "gateway_last_seen": "Used to tell a gateway outage from a probe that was put away.",
           "polling_interval_entity": "The number that controls how often the source fetches readings. For ThermoWorks Cloud it's called Scan interval. Cook Manager warns you if it's too slow or too fast."
         }
+      },
+      "limit": {
+        "title": "Temperature limit of {name}",
+        "data": {
+          "max_temperature": "Maximum temperature",
+          "limit_critical": "Critical alert"
+        },
+        "data_description": {
+          "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. Leave it empty for no alert. An RFX MEAT is rated for 212 °F (100 °C) inside the meat.",
+          "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
+        }
       }
     }
   },
@@ -48,11 +59,15 @@
             "name": "Name",
             "temperature_entity": "Temperature sensor",
             "role": "What it measures",
-            "color": "Color"
+            "color": "Color",
+            "max_temperature": "Maximum temperature",
+            "limit_critical": "Critical alert"
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
-            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F."
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F.",
+            "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. If you leave it empty, an RFX MEAT gets its rated 212 °F (100 °C) and other probes get no alert.",
+            "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
           }
         },
         "reconfigure": {
@@ -61,11 +76,15 @@
             "name": "Name",
             "temperature_entity": "Temperature sensor",
             "role": "What it measures",
-            "color": "Color"
+            "color": "Color",
+            "max_temperature": "Maximum temperature",
+            "limit_critical": "Critical alert"
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
-            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F."
+            "role": "Ambient probes also get a low alarm, and start a cook by themselves when they pass 100 °F.",
+            "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. Leave it empty for no alert. An RFX MEAT is rated for 212 °F (100 °C) inside the meat.",
+            "limit_critical": "Sounds even when your phone is silenced or in Do Not Disturb."
           }
         }
       },
@@ -148,6 +167,27 @@
       },
       "connected": {
         "name": "Connected"
+      },
+      "high_alarm_triggered": {
+        "name": "High alarm triggered",
+        "state": {
+          "on": "Triggered",
+          "off": "Not triggered"
+        }
+      },
+      "low_alarm_triggered": {
+        "name": "Low alarm triggered",
+        "state": {
+          "on": "Triggered",
+          "off": "Not triggered"
+        }
+      },
+      "too_hot": {
+        "name": "Too hot",
+        "state": {
+          "on": "Too hot",
+          "off": "OK"
+        }
       }
     },
     "button": {
@@ -170,6 +210,24 @@
       },
       "low_target": {
         "name": "Low target"
+      },
+      "reminder_interval": {
+        "name": "Reminder interval"
+      },
+      "almost_done_degrees": {
+        "name": "Almost done degrees"
+      },
+      "high_window": {
+        "name": "High alarm window"
+      },
+      "high_delay": {
+        "name": "High alarm time"
+      },
+      "low_window": {
+        "name": "Low alarm window"
+      },
+      "low_delay": {
+        "name": "Low alarm time"
       }
     },
     "sensor": {
@@ -203,6 +261,12 @@
       },
       "notifications": {
         "name": "Notifications"
+      },
+      "reminders": {
+        "name": "Alarm reminders"
+      },
+      "almost_done": {
+        "name": "Almost done alert"
       }
     }
   }

@@ -1,6 +1,7 @@
 """Find sensible defaults from an installed ThermoWorks Cloud integration.
 
-This is the only file that knows about ThermoWorks, and only to pre-fill the setup form.
+This is the only file that knows about ThermoWorks: what to pre-fill in the setup form, and
+which other sensors are inside the same probe.
 """
 
 from __future__ import annotations
@@ -14,6 +15,9 @@ from homeassistant.helpers import entity_registry as er
 from .const import COLORS, THERMOWORKS
 from .engine import Role
 
+RFX_MEAT = "rfx meat"
+RFX_MEAT_LIMIT = 212.0  # °F, its rated internal limit: https://thermoworks.com/rfx-meat
+
 
 @dataclass
 class Found:
@@ -24,9 +28,46 @@ class Found:
     polling: str | None = None
 
 
+def _model(hass: HomeAssistant, entity: er.RegistryEntry | None) -> str:
+    if entity is None or entity.platform != THERMOWORKS or not entity.device_id:
+        return ""
+    device = dr.async_get(hass).async_get(entity.device_id)
+    return ((device and device.model) or "").lower()
+
+
 def _is_gateway(hass: HomeAssistant, entity: er.RegistryEntry) -> bool:
-    device = entity.device_id and dr.async_get(hass).async_get(entity.device_id)
-    return bool(device and "gateway" in (device.model or "").lower())
+    return "gateway" in _model(hass, entity)
+
+
+def _is_channel(entity: er.RegistryEntry) -> bool:
+    """Return whether this is a channel's reading, rather than its alarm or a device sensor."""
+    return (
+        entity.domain == "sensor"
+        and entity.unique_id.rsplit("-", 1)[-1].isdigit()
+        and entity.original_device_class == "temperature"
+    )
+
+
+def rated_limit(hass: HomeAssistant, entity_id: str) -> float | None:
+    """Return the most a probe can take in °F, if that's known."""
+    entity = er.async_get(hass).async_get(entity_id)
+    return RFX_MEAT_LIMIT if _model(hass, entity) == RFX_MEAT else None
+
+
+def sensors_inside(hass: HomeAssistant, entity_id: str) -> list[str]:
+    """Return every temperature sensor inside the same probe, including this one.
+
+    Only an RFX MEAT has several. Other devices' channels are separate probes.
+    """
+    registry = er.async_get(hass)
+    entity = registry.async_get(entity_id)
+    if entity is None or not entity.device_id or _model(hass, entity) != RFX_MEAT:
+        return [entity_id]
+    return [
+        entity_id,
+        *(e.entity_id for e in er.async_entries_for_device(registry, entity.device_id)
+          if e.platform == THERMOWORKS and _is_channel(e) and e.entity_id != entity_id),
+    ]
 
 
 def find(hass: HomeAssistant) -> Found:
@@ -43,7 +84,7 @@ def find(hass: HomeAssistant) -> Found:
             continue
         elif entity.unique_id.endswith("-last-seen") and _is_gateway(hass, entity):
             found.gateway_last_seen = entity.entity_id
-        elif last_part.isdigit() and entity.original_device_class == "temperature":
+        elif _is_channel(entity):
             channels.setdefault(entity.device_id, {})[last_part] = entity.entity_id
     for by_number in channels.values():
         # Channel 0 is an RFX MEAT's own answer: the coldest of its four sensors
