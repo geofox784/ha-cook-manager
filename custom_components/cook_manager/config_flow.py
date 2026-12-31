@@ -14,15 +14,18 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_NAME
+from homeassistant.const import CONF_NAME, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import thermoworks
 from .const import (
     COLORS,
     CONF_COLOR,
     CONF_GATEWAY,
+    CONF_LIMIT,
+    CONF_LIMIT_CRITICAL,
     CONF_NOTIFY,
     CONF_POLLING,
     CONF_PROBES,
@@ -56,10 +59,47 @@ def _connections(hass: HomeAssistant) -> dict[Any, Any]:
     }
 
 
+def _limit_fields(hass: HomeAssistant) -> dict[Any, Any]:
+    unit = hass.config.units.temperature_unit
+    return {
+        vol.Optional(CONF_LIMIT): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=2000, step="any", unit_of_measurement=unit,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_LIMIT_CRITICAL, default=False): selector.BooleanSelector(),
+    }
+
+
+def _shown_limit(hass: HomeAssistant, limit: float | None) -> float | None:
+    """Return a limit in the user's unit."""
+    unit = hass.config.units.temperature_unit
+    return None if limit is None else round(
+        TemperatureConverter.convert(limit, UnitOfTemperature.FAHRENHEIT, unit), 1
+    )
+
+
+def _saved_limit(hass: HomeAssistant, user_input: dict[str, Any]) -> dict[str, Any]:
+    """Return what to save. An empty limit is saved too, so it isn't filled in again."""
+    limit = user_input.get(CONF_LIMIT)
+    if limit is not None:
+        limit = round(TemperatureConverter.convert(
+            limit, hass.config.units.temperature_unit, UnitOfTemperature.FAHRENHEIT
+        ), 1)
+    return {CONF_LIMIT: limit, CONF_LIMIT_CRITICAL: user_input[CONF_LIMIT_CRITICAL]}
+
+
 class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up Cook Manager."""
 
     VERSION = 1
+
+    def __init__(self) -> None:
+        """Start with nothing chosen."""
+        self._options: dict[str, Any] = {}
+        self._probes: list[ConfigSubentryData] = []
+        self._asked = 0  # how many probes' limits have been answered
 
     @staticmethod
     @callback
@@ -81,11 +121,10 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Choose probes, phones and polling, pre-filled with what was found."""
         if user_input is not None:
             taken: set[str] = set()
-            probes: list[ConfigSubentryData] = []
             for entity_id in dict.fromkeys(user_input.pop(CONF_PROBES, [])):
                 name, role, color = thermoworks.describe(self.hass, entity_id, taken)
                 taken.add(color)
-                probes.append(
+                self._probes.append(
                     ConfigSubentryData(
                         data={CONF_TEMPERATURE: entity_id, CONF_ROLE: role.value,
                               CONF_COLOR: color},
@@ -94,12 +133,8 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
                         unique_id=entity_id,
                     )
                 )
-            return self.async_create_entry(
-                title="Cook Manager",
-                data={},
-                options=user_input,
-                subentries=probes,
-            )
+            self._options = user_input
+            return await self.async_step_limit()
 
         found = thermoworks.find(self.hass)
         schema = vol.Schema({
@@ -115,6 +150,31 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_GATEWAY: found.gateway_last_seen,
                 CONF_POLLING: found.polling,
             }),
+        )
+
+
+    async def async_step_limit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask what each probe can take, one at a time."""
+        if user_input is not None:
+            probe = self._probes[self._asked]
+            probe["data"] = {**probe["data"], **_saved_limit(self.hass, user_input)}
+            self._asked += 1
+        if self._asked == len(self._probes):
+            return self.async_create_entry(
+                title="Cook Manager", data={}, options=self._options, subentries=self._probes
+            )
+        probe = self._probes[self._asked]
+        rated = thermoworks.rated_limit(self.hass, probe["data"][CONF_TEMPERATURE])
+        return self.async_show_form(
+            step_id="limit",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(_limit_fields(self.hass)),
+                {CONF_LIMIT: _shown_limit(self.hass, rated)},
+            ),
+            description_placeholders={"name": probe["title"]},
+            last_step=self._asked == len(self._probes) - 1,
         )
 
 
@@ -157,7 +217,14 @@ class ProbeFlow(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         values: dict[str, Any] = {}
         if current:
-            values = {CONF_NAME: current.title, **current.data}
+            limit = (
+                current.data[CONF_LIMIT] if CONF_LIMIT in current.data
+                else thermoworks.rated_limit(self.hass, current.data[CONF_TEMPERATURE])
+            )
+            values = {
+                CONF_NAME: current.title, **current.data,
+                CONF_LIMIT: _shown_limit(self.hass, limit),
+            }
         elif free := [c for c in COLORS if c not in {s.data[CONF_COLOR] for s in others}]:
             values = {CONF_COLOR: free[0]}
 
@@ -168,11 +235,14 @@ class ProbeFlow(ConfigSubentryFlow):
                 errors[CONF_TEMPERATURE] = "already_used"
             else:
                 data = {k: v for k, v in user_input.items() if k != CONF_NAME}
+                data |= _saved_limit(self.hass, user_input)
                 name = user_input[CONF_NAME]
                 if current:
                     return self.async_update_and_abort(
                         entry, current, title=name, data=data, unique_id=entity_id
                     )
+                if data[CONF_LIMIT] is None:  # the form couldn't suggest one before the sensor
+                    data[CONF_LIMIT] = thermoworks.rated_limit(self.hass, entity_id)
                 return self.async_create_entry(title=name, data=data, unique_id=entity_id)
 
         def choose(options: list[str], key: str) -> selector.SelectSelector:
@@ -192,6 +262,7 @@ class ProbeFlow(ConfigSubentryFlow):
                 [r.value for r in Role], "role"
             ),
             vol.Required(CONF_COLOR, default=COLORS[0]): choose(COLORS, "color"),
+            **_limit_fields(self.hass),
         })
         return self.async_show_form(
             step_id=step_id,

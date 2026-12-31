@@ -1,15 +1,112 @@
-"""Alarm targets."""
+"""Alarm targets, and the settings that decide when alerts are sent."""
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import UnitOfTemperature
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+)
+from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .engine import Role
+from .engine import Engine, Probe, Role
 from .entity import CookEntity, ProbeEntity
-from .manager import CookManagerEntry
+from .manager import CookManagerEntry, Manager
+
+
+def _set_window(probe: Probe, side: str, value: float) -> None:
+    getattr(probe, side).window = value
+
+
+def _set_delay(probe: Probe, side: str, value: float) -> None:
+    getattr(probe, side).delay = value * 60
+
+
+def _set_reminder_every(engine: Engine, value: float, now: float) -> None:
+    engine.reminder_every = value * 60
+
+
+@dataclass(frozen=True, kw_only=True)
+class SettingDescription(NumberEntityDescription):
+    """A setting for all probes."""
+
+    get: Callable[[Engine], float]
+    set: Callable[[Engine, float, float], None]
+
+
+@dataclass(frozen=True, kw_only=True)
+class AmbientDescription(NumberEntityDescription):
+    """A setting of one ambient alarm."""
+
+    side: str
+    get: Callable[[Probe, str], float]
+    set: Callable[[Probe, str, float], None]
+
+
+SETTINGS = (
+    SettingDescription(
+        key="reminder_interval",
+        entity_category=EntityCategory.CONFIG,
+        device_class=NumberDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        native_min_value=1,
+        native_max_value=120,
+        native_step=1,
+        mode=NumberMode.BOX,
+        get=lambda e: e.reminder_every / 60,
+        set=_set_reminder_every,
+    ),
+    SettingDescription(
+        key="almost_done_degrees",
+        entity_category=EntityCategory.CONFIG,
+        device_class=NumberDeviceClass.TEMPERATURE_DELTA,
+        native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
+        native_min_value=1,
+        native_max_value=100,
+        native_step=1,
+        mode=NumberMode.BOX,
+        get=lambda e: e.almost_degrees,
+        set=lambda e, value, now: e.set_almost(now, degrees=value),
+    ),
+)
+AMBIENT_SETTINGS = tuple(
+    description
+    for side in ("high", "low")
+    for description in (
+        AmbientDescription(
+            key=f"{side}_window",
+            side=side,
+            entity_category=EntityCategory.CONFIG,
+            device_class=NumberDeviceClass.TEMPERATURE_DELTA,
+            native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
+            native_min_value=0,
+            native_max_value=200,
+            native_step=1,
+            mode=NumberMode.BOX,
+            get=lambda p, side: getattr(p, side).window,
+            set=_set_window,
+        ),
+        AmbientDescription(
+            key=f"{side}_delay",
+            side=side,
+            entity_category=EntityCategory.CONFIG,
+            device_class=NumberDeviceClass.DURATION,
+            native_unit_of_measurement=UnitOfTime.MINUTES,
+            native_min_value=0,
+            native_max_value=120,
+            native_step=1,
+            mode=NumberMode.BOX,
+            get=lambda p, side: getattr(p, side).delay / 60,
+            set=_set_delay,
+        ),
+    )
+)
 
 
 async def async_setup_entry(
@@ -18,10 +115,12 @@ async def async_setup_entry(
     """Add the entities."""
     manager = entry.runtime_data
     async_add_entities([MasterTarget(manager, "master_target")])
+    async_add_entities(Setting(manager, d) for d in SETTINGS)
     for probe_id, probe in manager.engine.probes.items():
         numbers: list[NumberEntity] = [HighTarget(manager, probe_id, "high_target")]
         if probe.role is Role.AMBIENT:
             numbers.append(LowTarget(manager, probe_id, "low_target"))
+            numbers += [AmbientSetting(manager, probe_id, d) for d in AMBIENT_SETTINGS]
         async_add_entities(numbers, config_subentry_id=probe_id)
 
 
@@ -35,7 +134,7 @@ class _Target(NumberEntity):
 
 
 class MasterTarget(CookEntity, _Target):
-    """A target to copy to every meat probe."""
+    """A target for every meat probe."""
 
     @property
     def native_value(self) -> float:
@@ -54,11 +153,12 @@ class HighTarget(ProbeEntity, _Target):
     @property
     def native_value(self) -> float:
         """Return the target."""
-        return self.probe.high_target
+        return self.probe.high.target
 
     async def async_set_native_value(self, value: float) -> None:
-        """Change the target."""
-        self.manager.apply(self.engine.set_high(self.probe_id, self.manager.now(), target=value))
+        """Change the target and arm the alarm."""
+        now = self.manager.now()
+        self.manager.apply(self.engine.set_high(self.probe_id, now, True, value))
 
 
 class LowTarget(ProbeEntity, _Target):
@@ -67,9 +167,51 @@ class LowTarget(ProbeEntity, _Target):
     @property
     def native_value(self) -> float:
         """Return the target."""
-        return self.probe.low_target
+        return self.probe.low.target
 
     async def async_set_native_value(self, value: float) -> None:
-        """Change the target."""
-        self.engine.set_low(self.probe_id, target=value)
+        """Change the target and arm the alarm."""
+        now = self.manager.now()
+        self.manager.apply(self.engine.set_low(self.probe_id, now, True, value))
+
+
+class Setting(CookEntity, NumberEntity):
+    """One setting for all probes."""
+
+    entity_description: SettingDescription
+
+    def __init__(self, manager: Manager, desc: SettingDescription) -> None:
+        """Remember the description."""
+        super().__init__(manager, desc.key)
+        self.entity_description = desc
+
+    @property
+    def native_value(self) -> float:
+        """Return the setting."""
+        return self.entity_description.get(self.engine)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the setting."""
+        self.entity_description.set(self.engine, value, self.manager.now())
+        self.manager.apply()
+
+
+class AmbientSetting(ProbeEntity, NumberEntity):
+    """How far, or for how long, an ambient probe may be out of range before an alert."""
+
+    entity_description: AmbientDescription
+
+    def __init__(self, manager: Manager, probe_id: str, desc: AmbientDescription) -> None:
+        """Remember the description."""
+        super().__init__(manager, probe_id, desc.key)
+        self.entity_description = desc
+
+    @property
+    def native_value(self) -> float:
+        """Return the setting."""
+        return self.entity_description.get(self.probe, self.entity_description.side)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the setting."""
+        self.entity_description.set(self.probe, self.entity_description.side, value)
         self.manager.apply()

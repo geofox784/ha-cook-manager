@@ -17,8 +17,7 @@ from .manager import CookManagerEntry, Manager
 
 
 def _set_low(engine: Engine, probe: Probe, on: bool, now: float) -> list[Notify]:
-    engine.set_low(probe.id, armed=on)
-    return []
+    return engine.set_low(probe.id, now, armed=on)
 
 
 def _set_notify(engine: Engine, probe: Probe, on: bool, now: float) -> list[Notify]:
@@ -35,6 +34,37 @@ class ProbeSwitchDescription(SwitchEntityDescription):
     ambient_only: bool = False
 
 
+def _set_critical(engine: Engine, on: bool, now: float) -> None:
+    engine.critical = on
+
+
+def _set_reminders(engine: Engine, on: bool, now: float) -> None:
+    engine.reminders = on
+
+
+@dataclass(frozen=True, kw_only=True)
+class SettingDescription(SwitchEntityDescription):
+    """A setting for all probes."""
+
+    get: Callable[[Engine], bool]
+    set: Callable[[Engine, bool, float], None]
+
+
+SETTINGS = (
+    SettingDescription(key="critical_alerts", get=lambda e: e.critical, set=_set_critical),
+    SettingDescription(
+        key="reminders",
+        entity_category=EntityCategory.CONFIG,
+        get=lambda e: e.reminders,
+        set=_set_reminders,
+    ),
+    SettingDescription(
+        key="almost_done",
+        entity_category=EntityCategory.CONFIG,
+        get=lambda e: e.almost_done,
+        set=lambda e, on, now: e.set_almost(now, on=on),
+    ),
+)
 PROBE_SWITCHES = (
     ProbeSwitchDescription(
         key="in_use",
@@ -43,11 +73,11 @@ PROBE_SWITCHES = (
     ),
     ProbeSwitchDescription(
         key="high_alarm",
-        get=lambda p: p.high_armed,
+        get=lambda p: p.high.armed,
         set=lambda e, p, on, now: e.set_high(p.id, now, armed=on),
     ),
     ProbeSwitchDescription(
-        key="low_alarm", get=lambda p: p.low_armed, set=_set_low, ambient_only=True
+        key="low_alarm", get=lambda p: p.low.armed, set=_set_low, ambient_only=True
     ),
     ProbeSwitchDescription(
         key="notifications",
@@ -63,7 +93,7 @@ async def async_setup_entry(
 ) -> None:
     """Add the entities."""
     manager = entry.runtime_data
-    async_add_entities([CriticalAlerts(manager, "critical_alerts")])
+    async_add_entities(Setting(manager, d) for d in SETTINGS)
     for probe_id, probe in manager.engine.probes.items():
         async_add_entities(
             [
@@ -75,23 +105,32 @@ async def async_setup_entry(
         )
 
 
-class CriticalAlerts(CookEntity, SwitchEntity):
-    """Whether temperature alarms sound even when the phone is silenced."""
+class Setting(CookEntity, SwitchEntity):
+    """One setting for all probes."""
+
+    entity_description: SettingDescription
+
+    def __init__(self, manager: Manager, desc: SettingDescription) -> None:
+        """Remember the description."""
+        super().__init__(manager, desc.key)
+        self.entity_description = desc
 
     @property
     def is_on(self) -> bool:
         """Return the setting."""
-        return self.engine.critical
+        return self.entity_description.get(self.engine)
+
+    def _set(self, on: bool) -> None:
+        self.entity_description.set(self.engine, on, self.manager.now())
+        self.manager.apply()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn it on."""
-        self.engine.critical = True
-        self.manager.apply()
+        self._set(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn it off."""
-        self.engine.critical = False
-        self.manager.apply()
+        self._set(False)
 
 
 class ProbeSwitch(ProbeEntity, SwitchEntity):

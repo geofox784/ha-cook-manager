@@ -6,6 +6,24 @@
         "state": {
           "on": "mdi:grill"
         }
+      },
+      "high_alarm_triggered": {
+        "default": "mdi:bell-outline",
+        "state": {
+          "on": "mdi:bell-ring"
+        }
+      },
+      "low_alarm_triggered": {
+        "default": "mdi:bell-outline",
+        "state": {
+          "on": "mdi:bell-ring"
+        }
+      },
+      "too_hot": {
+        "default": "mdi:thermometer-check",
+        "state": {
+          "on": "mdi:fire-alert"
+        }
       }
     },
     "button": {
@@ -28,6 +46,24 @@
       },
       "low_target": {
         "default": "mdi:thermometer-low"
+      },
+      "reminder_interval": {
+        "default": "mdi:timer-refresh-outline"
+      },
+      "almost_done_degrees": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "high_window": {
+        "default": "mdi:arrow-expand-up"
+      },
+      "high_delay": {
+        "default": "mdi:timer-outline"
+      },
+      "low_window": {
+        "default": "mdi:arrow-expand-down"
+      },
+      "low_delay": {
+        "default": "mdi:timer-outline"
       }
     },
     "sensor": {
@@ -59,6 +95,12 @@
       },
       "notifications": {
         "default": "mdi:cellphone-message"
+      },
+      "reminders": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "almost_done": {
+        "default": "mdi:thermometer-chevron-up"
       }
     }
   },

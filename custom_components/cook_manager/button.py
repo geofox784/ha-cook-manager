@@ -1,4 +1,4 @@
-"""Start, end, and copy the master target."""
+"""Start, end, and arm every meat probe at the master target."""
 
 from __future__ import annotations
 
@@ -12,16 +12,10 @@ from .engine import Engine, Notify
 from .entity import CookEntity
 from .manager import CookManagerEntry, Manager
 
-
-def _apply_master(engine: Engine, now: float) -> list[Notify]:
-    engine.apply_master()
-    return []
-
-
 BUTTONS: dict[str, Callable[[Engine, float], list[Notify]]] = {
     "start_cook": Engine.start,
     "end_cook": Engine.end,
-    "apply_to_all": _apply_master,
+    "apply_to_all": Engine.apply_master,
 }
 
 
