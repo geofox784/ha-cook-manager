@@ -35,6 +35,7 @@ from .const import (
 )
 from .engine import Effect, Engine, Mode, Notify, Probe, Role, SetPolling
 from .notifications import ACTION_EVENT, Notifications
+from .reading_log import ReadingLog
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,6 +88,13 @@ class Manager:
             role = Role(sub.data[CONF_ROLE])
             target = 203.0 if role is Role.MEAT else 275.0
             self.engine.probes[probe_id] = Probe(probe_id, role, high_target=target)
+        self.logs = {
+            probe_id: ReadingLog(
+                hass, entity_id, self._sibling(entity_id, "-last-seen"),
+                entry.options.get(CONF_POLLING),
+            )
+            for entity_id, probe_id in self._by_entity.items()
+        }
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._listeners: list[Callable[[], None]] = []
         self._interval: float | None = None  # the last known actual polling interval
@@ -104,6 +112,8 @@ class Manager:
         if entities:
             for track in (async_track_state_change_event, async_track_state_report_event):
                 entry.async_on_unload(track(self.hass, entities, self._on_reading))
+                for log in self.logs.values():
+                    entry.async_on_unload(track(self.hass, log.entities, log.on_update))
         if others := [options[k] for k in (CONF_GATEWAY, CONF_POLLING) if k in options]:
             entry.async_on_unload(
                 async_track_state_change_event(self.hass, others, self._on_other)
@@ -236,14 +246,19 @@ class Manager:
 
     def _transmit_interval(self, entity_id: str) -> float:
         """Return how often the device behind an entity reports, or 0 if unknown."""
+        other = self._sibling(entity_id, "-transmit-interval")
+        return (_number(self.hass.states.get(other)) or 0) if other else 0
+
+    def _sibling(self, entity_id: str, suffix: str) -> str | None:
+        """Return another ThermoWorks entity of the same device, by the end of its unique id."""
         registry = er.async_get(self.hass)
         entity = registry.async_get(entity_id)
         if entity is None or entity.device_id is None or entity.platform != THERMOWORKS:
-            return 0
+            return None
         for other in er.async_entries_for_device(registry, entity.device_id):
-            if other.unique_id.endswith("-transmit-interval"):
-                return _number(self.hass.states.get(other.entity_id)) or 0
-        return 0
+            if other.unique_id.endswith(suffix):
+                return other.entity_id
+        return None
 
     @callback
     def _on_tick(self, _now: datetime) -> None:

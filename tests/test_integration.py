@@ -6,6 +6,7 @@ import pytest
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -17,6 +18,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.cook_manager.const import DOMAIN
+from custom_components.cook_manager.diagnostics import async_get_config_entry_diagnostics
 
 RED, PIT = "sensor.red_temp", "sensor.pit_temp"
 GATEWAY, POLL = "sensor.gw_seen", "input_number.poll"
@@ -291,3 +293,46 @@ async def test_add_change_and_configure(kitchen):
     assert r["type"] == "create_entry"
     await k.hass.async_block_till_done()
     assert k.hass.states.get("select.cook_manager_polling").state == "unavailable"
+
+
+async def test_reading_log(hass, freezer):
+    """Every update is logged once, with the probe's own last seen time from the same update."""
+    source = MockConfigEntry(domain="thermoworks_cloud")
+    source.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id, identifiers={("thermoworks_cloud", "red")})
+    seen = "sensor.red_seen"
+    for entity_id, unique_id in ((RED, "tw-red-0"), (seen, "tw-red-last-seen")):
+        er.async_get(hass).async_get_or_create(
+            "sensor", "thermoworks_cloud", unique_id, config_entry=source, device_id=device.id,
+            suggested_object_id=entity_id.split(".")[1])
+    k = await Kitchen(hass, freezer).start()
+
+    async def rows():
+        diagnostics = await async_get_config_entry_diagnostics(hass, k.entry)
+        log = next(p for p in diagnostics["probes"].values()
+                   if p["temperature_entity"] == RED)["reading_log"]
+        return [dict(zip(log["columns"].split(","), r.split(","), strict=True))
+                for r in log["rows"]]
+
+    before = len(await rows())
+    saved = dt_util.utcnow().isoformat()
+    for second in (30, 60):  # the reading doesn't change, but the probe is still heard from
+        freezer.tick(timedelta(seconds=30))
+        k.temp(RED, 150, last_telemetry_saved=saved, last_seen=f"channel {second}")
+        hass.states.async_set(seen, f"device {second}")
+        await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=30))
+    k.temp(RED, 150, last_telemetry_saved=saved, last_seen="channel 60")  # nothing new at all
+    await hass.async_block_till_done()
+    hass.states.async_set(RED, "unavailable")
+    await hass.async_block_till_done()
+
+    new = (await rows())[before:]
+    assert [r["temperature"] for r in new] == ["150", "150", "150", "unavailable"]
+    assert [r["reading_saved"] for r in new] == [saved, saved, saved, ""]
+    assert [r["channel_last_seen"] for r in new[:3]] == ["channel 30", "channel 60", "channel 60"]
+    assert [r["probe_last_seen"] for r in new[:3]] == ["device 30", "device 60", "device 60"]
+    assert {r["scan_interval"] for r in new} == {"300.0"}
+    arrived = [dt_util.parse_datetime(r["arrived"]) for r in new]
+    assert arrived[1] - arrived[0] == arrived[2] - arrived[1] == timedelta(seconds=30)
