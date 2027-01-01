@@ -15,9 +15,10 @@ from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .engine import Engine, Mode, Probe, Role
+from .engine import Mode, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager
+from .settings import RULES, What, to_shown
 
 
 def _set_window(probe: Probe, side: str, value: float) -> None:
@@ -28,16 +29,11 @@ def _set_delay(probe: Probe, side: str, value: float) -> None:
     getattr(probe, side).delay = value * 60
 
 
-def _set_reminder_every(engine: Engine, value: float, now: float) -> None:
-    engine.reminder_every = value * 60
-
-
 @dataclass(frozen=True, kw_only=True)
 class SettingDescription(NumberEntityDescription):
-    """A setting for all probes."""
+    """A setting for all probes that is also an entity. The card's gear has the rest."""
 
-    get: Callable[[Engine], float]
-    set: Callable[[Engine, float, float], None]
+    setting: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,8 +55,7 @@ SETTINGS = (
         native_max_value=120,
         native_step=1,
         mode=NumberMode.BOX,
-        get=lambda e: e.reminder_every / 60,
-        set=_set_reminder_every,
+        setting="reminder_every",
     ),
     SettingDescription(
         key="almost_done_degrees",
@@ -71,8 +66,7 @@ SETTINGS = (
         native_max_value=100,
         native_step=1,
         mode=NumberMode.BOX,
-        get=lambda e: e.almost_degrees,
-        set=lambda e, value, now: e.set_almost(now, degrees=value),
+        setting="almost_degrees",
     ),
 )
 AMBIENT_SETTINGS = tuple(
@@ -127,16 +121,20 @@ async def async_setup_entry(
         async_add_entities(numbers, config_subentry_id=probe_id)
 
 
-class _Target(NumberEntity):
+class _Target(CookEntity, NumberEntity):
     _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
     _attr_native_min_value = 32
-    _attr_native_max_value = 600
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
+    @property
+    def native_max_value(self) -> float:
+        """Return the highest target, which is a setting."""
+        return self.engine.settings.max_target
 
-class MasterTarget(CookEntity, _Target):
+
+class MasterTarget(_Target):
     """A target for every meat probe."""
 
     @property
@@ -191,12 +189,16 @@ class Setting(CookEntity, NumberEntity):
     @property
     def native_value(self) -> float:
         """Return the setting."""
-        return self.entity_description.get(self.engine)
+        key = self.entity_description.setting
+        return to_shown(RULES[key].what, getattr(self.engine.settings, key), celsius=False)
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the setting."""
-        self.entity_description.set(self.engine, value, self.manager.now())
-        self.manager.apply()
+        key = self.entity_description.setting
+        self.manager.change_settings(
+            {key: to_shown(RULES[key].what, value, self.manager.celsius)
+             if RULES[key].what is not What.TIME else value}
+        )
 
 
 class AmbientSetting(ProbeEntity, NumberEntity):

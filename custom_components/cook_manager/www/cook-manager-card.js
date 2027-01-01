@@ -6,6 +6,56 @@ const COOK_STORE = "cook-manager-card-cook-window";
 /* The dropout modes, for the info window: how often a probe reports at a steady temperature, how
    long it may be silent, and how many failed reports that allows. Keep in step with engine.py. */
 const MODES = { rfx_1: ["1°", "30 s", "75 s", "0"], rfx_1_5: ["1.5°", "60 s", "2 min", "0"], rfx_3: ["3°", "3 min", "4 min", "0"], custom: ["Custom", "", "Your choice", ""] };
+/* The settings behind the gear: names and explanations. What they may be, their values and their
+   defaults come from settings.py, which has every one of these keys. */
+const FIT = "Leave it empty to fit the readings and targets.";
+const TEXT = {
+  alert_meat: ["Meat reaches its target", "Also covers its reminders. Off means that only this card and Home Assistant show it."],
+  alert_ambient: ["Smoker too hot or too cold", "The high and low alarms of ambient probes, and their reminders. Off means that only this card and Home Assistant show them."],
+  alert_almost_done: ["Almost done", "Comes a few degrees before a meat target. Set how many under Meat."],
+  alert_hot_no_alarm: ["Hot probe with no alarm", "Asks whether to arm the alarm of a meat probe that is heating up."],
+  alert_probe_silent: ["Probe stopped reporting", "Only for probes with an armed alarm."],
+  alert_gateway: ["Gateway lost", "Also covers all probes going silent at once. Alarms can't sound until contact is back."],
+  alert_cook_ended: ["Cook ended", "Sent when a cook ends by itself, or when you end it from one alert while other alarms are armed. Turning this off doesn't stop cooks from ending. This card also has Undo."],
+  alert_cook_resumed: ["Cook came back", "Sent when a cook ended because its probes went silent, and one returns still hot."],
+  alert_mode: ["Probe seems to be in another mode", "Sent when a probe's reports don't fit its dropout setting. This card shows it too."],
+  critical_volume: ["Critical volume on iPhone", "How loud critical alerts are. Android uses the phone's own alarm volume."],
+  almost_degrees: ["Almost done", "How far before a meat target this alert comes."],
+  raise_by: ["Raise button", "How much the raise button on an alert adds to the target."],
+  reminders: ["Remind me", "Repeats the alert of a triggered alarm until you deal with it. This covers meat and smoker alarms."],
+  reminder_every: ["Meat reminders, every", "The time between reminders about meat that reached its target."],
+  ambient_reminder_every: ["Smoker reminders, every", "The time between reminders while the smoker is out of range. They stop when it's back in range. Remind me, under Meat, turns them off."],
+  gateway_after: ["Gateway alert after", "How long the gateway may be silent. Automatic works it out from how often your gateway reports. A longer time also holds back alerts about its probes, because their silence can't be told apart from the gateway's."],
+  auto_start: ["Start cooks automatically", "When you arm an alarm or a probe gets hot. If this is off, only Start cook starts one. Alarms work either way."],
+  meat_hot: ["Meat counts as cooking at", "Starts a cook if its alarm is armed, and otherwise asks whether to arm it."],
+  ambient_hot: ["Smoker counts as cooking at", "Starts a cook. Keep it above what a smoker reaches just by sitting in the sun."],
+  auto_end: ["End cooks automatically", "A cook that ends disarms every alarm. If this is off, only you can end one, and the settings below do nothing."],
+  cold: ["Cooled down below", "All meat that got hot has to be cooler than this, or silent, for the cook to end. Without meat, the smoker decides."],
+  cold_for: ["Cooled down for", "Choose longer if you rinse a probe and use it again."],
+  silent_end: ["All probes silent for", "Ends the cook when every probe that decides is silent or has cooled down. Choose longer if you dock probes partway through a cook."],
+  outage_end: ["Nothing heard at all for", "Ends the cook when neither the probes nor the gateway are heard. Choose longer to ride out an internet outage."],
+  no_alarm_end: ["All alarms disarmed for", "Counts from when the last alarm of any kind is disarmed. Choose longer if you disarm one well before arming the next."],
+  rate_window: ["Rate of rise averages over", "Short follows burgers and steak quickly. Long is steadier for brisket. It takes almost half of this time to show anything."],
+  rate_per: ["Show rate of rise", "Only changes this card. The entity is always per hour."],
+  target_step: ["− and + change a target by", "How much one tap adds or takes away."],
+  max_target: ["Highest target", "The most you can enter as a target. Raise it for a pizza oven."],
+  meat_chart_low: ["Meat chart from", FIT],
+  meat_chart_high: ["Meat chart to", FIT],
+  ambient_chart_low: ["Ambient chart from", FIT],
+  ambient_chart_high: ["Ambient chart to", FIT],
+};
+/* Settings of one probe, which are entities. */
+const PROBE_TEXT = {
+  notifications: ["Alerts about this probe", "Off stops every alert about this probe."],
+  high_window: ["High alarm: at once past", "This far above the limit alerts at once. Closer than that waits for the time below."],
+  high_delay: ["High alarm: otherwise after", "How long in a row it can be above the limit, but within that window, before an alert."],
+  low_window: ["Low alarm: at once past", "This far below the limit alerts at once. Closer than that waits for the time below."],
+  low_delay: ["Low alarm: otherwise after", "How long in a row it can be below the limit, but within that window, before an alert. It lets you open the lid."],
+};
+const LIMIT_TEXT = ["Too hot for the probe", "Sent once when the probe reaches the most it can take. Set that temperature with Change probe, under Settings, Devices & services."];
+const LEVELS_HELP = "Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
+const PRESETS_HELP = "Pick a preset under a meat probe to set its target. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
+const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Per hour", minute: "Per minute" };
 const NS = "http://www.w3.org/2000/svg";
 
 const el = (tag, props = {}, ...kids) => {
@@ -52,16 +102,48 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .sub .link { margin: -10px 0 -10px -8px; }
 .sub span { margin-right: 8px; }
 .edit { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
-.edit input, .drop select, .drop input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
+.edit input, .drop select, .drop input, .set select, .set input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
+.gear { min-width: 44px; min-height: 44px; border-radius: 10px; color: var(--secondary-text-color); }
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 4px 14px; border: 1px solid var(--error-color); border-radius: 12px; font-size: 14px; min-height: 44px; }
+.presets { height: 44px; margin: -6px 0; width: 104px; border: 0; border-radius: 10px; background: none; color: var(--primary-color); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; justify-self: end; }
+.presets option, .presets optgroup { color: var(--primary-text-color); background: var(--card-background-color, #fff); }
+dialog { width: min(560px, 100vw); max-width: 100vw; max-height: min(860px, 100dvh); box-sizing: border-box; padding: 0; border: 0; border-radius: 16px; background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+dialog[open] { display: flex; flex-direction: column; }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--divider-color); font-size: 18px; font-weight: 600; }
+.sheet { overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
+.sheet > details { border-bottom: 1px solid var(--divider-color); }
+.sheet > details > summary { min-height: 52px; display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
+.sheet > details > summary::after { content: "▾"; margin-left: auto; color: var(--secondary-text-color); }
+.sheet > details[open] > summary::after { transform: rotate(180deg); }
+.group { padding-bottom: 12px; }
+.group h4 { margin: 12px 0 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.group > p { margin: 0 0 4px; font-size: 14px; color: var(--secondary-text-color); }
+.set { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-height: 52px; font-size: 14px; }
+.set .label { flex: 1 1 110px; min-width: 0; }
+.set .value { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.set .value input { width: 104px; }
+.set .value input::placeholder { font-size: 14px; }
+.set .value.wide { flex: 1; }
+.set .value.wide input:first-child { flex: 1 1 60px; min-width: 0; }
+.set .value span { min-width: 24px; color: var(--secondary-text-color); }
+.set .tip { bottom: auto; top: calc(100% - 4px); }
+.set .bad { flex: 1 1 100%; color: var(--error-color); padding-bottom: 6px; }
+.switch { width: 48px; height: 28px; margin: 8px 0; border-radius: 14px; background: var(--disabled-color, #9e9e9e); position: relative; flex: none; }
+.switch::before { content: ""; position: absolute; inset: -8px 0; }
+.switch::after { content: ""; position: absolute; width: 22px; height: 22px; border-radius: 50%; top: 3px; left: 3px; background: #fff; transition: left .15s; }
+.switch[aria-checked="true"] { background: var(--primary-color); }
+.switch[aria-checked="true"]::after { left: 23px; }
+@media (max-width: 600px) { dialog { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; } }
 .hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 14px; color: var(--secondary-text-color); }
 .drop { position: relative; }
-.drop summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--secondary-text-color); }
 .rows { display: grid; gap: 10px; padding-top: 4px; max-width: 600px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
 .row .name { flex: 1 1 90px; }
 .row select { flex: 1 1 280px; min-width: 0; max-width: 340px; }
 .row input { width: 76px; }
 .info { min-width: 44px; min-height: 44px; color: var(--secondary-text-color); }
+.drop .tip { bottom: auto; top: 44px; }
 .tip { display: none; position: absolute; z-index: 5; bottom: calc(100% + 4px); left: 0; width: min(420px, 100%); box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--divider-color); background: var(--card-background-color, #fff); box-shadow: 0 4px 16px rgba(0,0,0,.25); color: var(--primary-text-color); font-size: 14px; line-height: 1.4; }
 .tip.open { display: block; }
 @media (hover: hover) { .info:hover ~ .tip { display: block; } }
@@ -106,7 +188,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .body { display: grid; gap: 16px; min-width: 0; }
 .body > * { min-width: 0; }
 .foot { justify-content: space-between; border-top: 1px solid var(--divider-color); padding-top: 12px; }
-.foot div { display: flex; align-items: center; gap: 6px; }
+.foot div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.foot .presets { margin: 0; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
 @container (max-width: 480px) {
   .foot > * { flex: 1 1 100%; }
@@ -126,6 +209,7 @@ class CookManagerCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._history = {};
     this._minutes = read(STORE) ?? 120;
+    this._sources = {}; // what each probe reads, kept while Home Assistant restarts
     this._cookChoice = read(COOK_STORE); // the time range picked during a cook: { cook, value }
   }
 
@@ -138,13 +222,43 @@ class CookManagerCard extends HTMLElement {
     this._timer = setInterval(() => { this._load(); this._update(); }, 60000);
     this._resize = new ResizeObserver(() => this._draw());
     for (const c of Object.values(this._charts ?? {})) this._resize.observe(c.plot);
+    this._follow();
   }
-  disconnectedCallback() { clearInterval(this._timer); this._resize?.disconnect(); }
+  disconnectedCallback() { clearInterval(this._timer); this._resize?.disconnect(); this._unfollow(); }
+
+  /* Settings that aren't entities. The subscription is lost with the connection, and while Home
+     Assistant starts it can fail because Cook Manager isn't there yet, so keep trying. */
+  async _follow() {
+    const connection = this._hass?.connection;
+    if (!connection || !this.isConnected || this._hass.connected === false || this._followed) return;
+    const mine = this._followed = {};
+    clearTimeout(this._retry);
+    try {
+      mine.stop = await connection.subscribeMessage((settings) => {
+        if (this._followed !== mine || !settings) return; // null while Cook Manager restarts
+        this._settings = settings;
+        this._update();
+      }, { type: "cook_manager/settings/subscribe" }, { resubscribe: false });
+      if (this._followed !== mine) mine.stop()?.catch?.(() => {});
+    } catch {
+      if (this._followed !== mine) return;
+      this._followed = null;
+      this._retry = setTimeout(() => this._follow(), 5000);
+    }
+  }
+  _unfollow() {
+    const old = this._followed;
+    this._followed = null;
+    clearTimeout(this._retry);
+    if (this._hass?.connected !== false) old?.stop?.()?.catch?.(() => {});
+  }
+  _setting(key) { return this._settings?.settings[key]?.value; }
 
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
-    if (!old || old.entities !== hass.entities || old.devices !== hass.devices || !this._ids) this._discover();
+    if (hass.connected === false) this._unfollow(); else this._follow();
+    if (!old || old.entities !== hass.entities || old.devices !== hass.devices || !this._ids || this._moved()) this._discover();
     if (old && !Object.values(this._ids.all).some((id) => old.states[id] !== hass.states[id])) return;
     for (const p of this._ids.probes) this._append(p.temperature);
     const { cook_active: active, start_time: start } = this._ids.hub;
@@ -153,22 +267,40 @@ class CookManagerCard extends HTMLElement {
     this._update();
   }
 
+  _source(id) {
+    const a = this._hass.states[id]?.attributes;
+    return a?.temperature_entity ? { temperature: a.temperature_entity, role: a.role, color: a.color } : null;
+  }
+  /* Whether a probe has turned up, or reads something else. While Home Assistant starts, the
+     entities are listed before they have attributes. */
+  _moved() {
+    return this._rates.some((id) => {
+      const now = this._source(id), was = this._sources[id];
+      return now && (!was || Object.keys(now).some((k) => now[k] !== was[k]));
+    });
+  }
   /* Find our entities by what they are, so renaming them is fine. */
   _discover() {
     const mine = Object.values(this._hass.entities).filter((e) => e.platform === "cook_manager");
     const byDevice = {};
     for (const e of mine) (byDevice[e.device_id] ??= {})[e.translation_key] = e.entity_id;
     const hub = Object.values(byDevice).find((d) => d.cook_active) ?? {};
-    const probes = Object.entries(byDevice).filter(([, d]) => d.rate_of_rise).map(([id, d]) => {
-      const a = this._hass.states[d.rate_of_rise]?.attributes ?? {};
+    const phones = mine.filter((e) => e.translation_key === "phone").map((e) => e.entity_id).sort();
+    delete hub.phone; // there can be several
+    const rows = Object.entries(byDevice).filter(([, d]) => d.rate_of_rise);
+    this._rates = rows.map(([, d]) => d.rate_of_rise);
+    const probes = rows.map(([id, d]) => {
+      const now = this._source(d.rate_of_rise);
+      if (now) this._sources[d.rate_of_rise] = now;
+      const a = this._sources[d.rate_of_rise] ?? {};
       const device = this._hass.devices[id];
-      return { id, ...d, name: device?.name_by_user || device?.name || "Probe", temperature: a.temperature_entity, role: a.role, color: COLORS[a.color] ?? a.color };
+      return { id, ...d, name: device?.name_by_user || device?.name || "Probe", temperature: a.temperature, role: a.role, color: COLORS[a.color] ?? a.color };
     }).filter((p) => p.temperature)
       .sort((a, b) => (a.role === "ambient") - (b.role === "ambient") || a.name.localeCompare(b.name));
-    const key = JSON.stringify([hub, probes]);
+    const key = JSON.stringify([hub, probes, phones]);
     if (this._ids && key === this._key) return;
     this._key = key;
-    this._ids = { hub, probes, all: [...Object.values(hub), ...probes.flatMap((p) => Object.values(p))] };
+    this._ids = { hub, probes, phones, all: [...phones, ...Object.values(hub), ...probes.flatMap((p) => Object.values(p))] };
     this._build();
     this._load();
   }
@@ -184,13 +316,14 @@ class CookManagerCard extends HTMLElement {
   _build() {
     const { hub, probes } = this._ids;
     const root = this.shadowRoot;
+    const open = this._ui?.dialog.open;
     this._resize?.disconnect();
     if (!hub.cook_active) {
       root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {}, "Add the Cook Manager integration first, under Settings, Devices & services."));
       this._ui = null;
       return;
     }
-    const ui = this._ui = { probes: {}, steppers: [], drops: [] };
+    const ui = this._ui = { probes: {}, steppers: [], drops: [], rows: [], presets: [] };
     ui.title = el("b"); ui.sub = el("span");
     ui.change = el("button", { className: "link", textContent: "Change", ariaLabel: "Change the start time", onclick: () => this._editStart(ui.edit.hidden) });
     ui.start = el("input", { type: "datetime-local", ariaLabel: "Start time" });
@@ -200,6 +333,10 @@ class CookManagerCard extends HTMLElement {
       el("button", { className: "link", textContent: "Cancel", onclick: () => this._editStart(false) }));
     ui.undo = el("button", { className: "link", textContent: "Undo end of cook", onclick: () => this._call(hub.undo_end, "press") });
     ui.main = el("button", { className: "main", onclick: () => this._startOrEnd() });
+    ui.gear = el("button", { className: "gear", ariaLabel: "Settings", title: "Settings", onclick: () => this._openSettings() }, icon("cog"));
+    ui.noteText = el("span");
+    ui.noteOpen = el("button", { className: "link", textContent: "Open settings", onclick: () => this._openSettings() });
+    ui.note = el("div", { className: "note", hidden: true }, ui.noteText, ui.noteOpen);
     ui.idle = el("div", { className: "idle" }, "Not in use:");
     const tiles = probes.map((p) => this._buildProbe(p));
     ui.windows = {};
@@ -225,14 +362,15 @@ class CookManagerCard extends HTMLElement {
 
     ui.critical = el("button", { className: "bell", onclick: () => this._toggle(hub.critical_alerts) }, icon("volume-high"), ui.criticalText = el("span"));
     const foot = el("div", { className: "foot" }, ui.critical, el("div", {}, "All meat to", ...this._stepper(hub.master_target, "Target for all meat probes"),
-      el("button", { className: "apply", textContent: "Apply", onclick: () => this._call(hub.apply_to_all, "press") })));
+      el("button", { className: "apply", textContent: "Apply", onclick: () => this._call(hub.apply_to_all, "press") }), this._presetPicker(hub.master_target, "Preset for all meat probes")));
 
     root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {},
-      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.edit),
+      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.gear, ui.edit), ui.note,
       el("div", { className: "body" },
         el("div", { className: "probes" }, ...tiles, ui.idle),
         el("div", { className: "charts" }, windows, ...charts)),
-      this._buildDrops(probes), foot));
+      foot), this._buildSettings(probes));
+    if (open) ui.dialog.showModal();
     this._update();
   }
 
@@ -256,6 +394,7 @@ class CookManagerCard extends HTMLElement {
         el("button", { className: "off", textContent: "Remove", title: "Leave this probe out of the cook", onclick: () => this._call(p.in_use, "turn_off") })),
       el("button", { className: "read", onclick: () => this._info(p.temperature) }, t.temp, t.rate), t.hint,
       alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm"),
+      p.role === "meat" ? this._presetPicker(p.high_target, `${p.name} preset`) : null,
       p.low_alarm && alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm"));
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(), p.name);
     this._ui.idle.append(t.chip);
@@ -281,10 +420,164 @@ class CookManagerCard extends HTMLElement {
       el("table", {}, el("tr", {}, ...["Mode", "Reports when steady", "Alerts after", "Failed reports allowed"].map((h) => el("th", {}, h))),
         ...Object.values(MODES).map((m) => el("tr", {}, ...m.map((v) => el("td", {}, v))))),
       "Choose the mode that the probe is set to in the ThermoWorks app. A probe also reports sooner when its temperature changes. To allow failed reports, use Custom with a longer time. Only probes with an armed alarm alert.");
-    const info = el("button", { className: "info", ariaLabel: "About dropout alerts", onclick: () => tip.classList.toggle("open") }, icon("information-outline"));
+    return el("div", { className: "rows drop", hidden: !rows.length },
+      el("div", { className: "row" }, "Alert when a probe stops reporting", this._infoButton("dropout alerts", tip), tip), ...rows);
+  }
+  _infoButton(about, tip) {
+    const info = el("button", { className: "info", ariaLabel: `About ${about}`, onclick: () => tip.classList.toggle("open") }, icon("information-outline"));
     info.addEventListener("blur", () => tip.classList.remove("open"));
-    return el("details", { className: "drop", hidden: !rows.length }, el("summary", {}, icon("signal-off"), "Dropout alerts"),
-      el("div", { className: "rows drop" }, el("div", { className: "row" }, "Alert when a probe stops reporting", info, tip), ...rows));
+    return info;
+  }
+
+  /* The gear. Every control saves at once, in the integration, so it applies on all devices. */
+  _openSettings() { this._update(); this._ui.dialog.showModal(); }
+  _buildSettings(probes) {
+    const ui = this._ui;
+    const ambient = probes.filter((p) => p.role === "ambient");
+    const heading = (p) => el("h4", {}, el("span", { className: "dot", style: `background:${p.color}` }), p.name);
+    const all = (...keys) => keys.map((k) => this._settingRow(k));
+    const section = (title, image, ...kids) => el("details", { name: "cook-manager-settings" }, el("summary", {}, icon(image), title), el("div", { className: "group" }, ...kids));
+    const phones = this._ids.phones.map((id) => this._entityRow(id, [null, "Automations can turn this on and off too. Choose which phones are listed under Configure, in Settings, Devices & services."]));
+    ui.own = el("div");
+    const name = el("input", { placeholder: "Name", ariaLabel: "Preset name", maxLength: 50 });
+    const temperature = el("input", { type: "number", inputMode: "decimal", step: "any", ariaLabel: "Preset temperature", placeholder: "Target" });
+    const bad = el("div", { className: "bad", hidden: true });
+    const add = async () => {
+      const one = { name: name.value.trim(), temperature: temperature.value === "" ? null : Number(temperature.value) };
+      if (await this._change({ presets: [...(this._setting("presets") ?? []), one] }, bad)) name.value = temperature.value = "";
+    };
+    const sheet = el("div", { className: "sheet" },
+      section("Alerts", "bell-outline", el("p", {}, LEVELS_HELP),
+        ...all("alert_meat", "alert_ambient", "alert_almost_done", "alert_hot_no_alarm", "alert_probe_silent", "alert_gateway", "alert_cook_ended", "alert_cook_resumed", "alert_mode", "critical_volume"),
+        el("h4", {}, "Phones"), ...(phones.length ? phones : [el("p", {}, "None chosen. Add one under Configure, in Settings, Devices & services.")]),
+        ...probes.flatMap((p) => [heading(p), this._entityRow(p.notifications, PROBE_TEXT.notifications), this._limitRow(p)])),
+      section("Meat", "food-steak", ...all("almost_degrees", "raise_by", "reminders", "reminder_every")),
+      section("Smoker", "grill", ...all("ambient_reminder_every"),
+        ...ambient.flatMap((p) => [heading(p), ...["high_window", "high_delay", "low_window", "low_delay"].map((k) => this._entityRow(p[k], PROBE_TEXT[k]))])),
+      section("Meat presets", "silverware-fork-knife", el("p", {}, PRESETS_HELP), ui.own,
+        el("div", { className: "set" }, el("div", { className: "value wide" }, name, temperature, el("button", { className: "link", textContent: "Add", onclick: add })), bad)),
+      section("Lost contact", "signal-off", ...all("gateway_after"), this._buildDrops(probes)),
+      section("Cooks starting and ending", "clock-outline", ...all("auto_start", "meat_hot", "ambient_hot", "auto_end", "cold", "cold_for", "silent_end", "outage_end", "no_alarm_end")),
+      section("Card and chart", "chart-line", ...all("rate_window", "rate_per", "target_step", "max_target", "meat_chart_low", "meat_chart_high", "ambient_chart_low", "ambient_chart_high")));
+    sheet.firstChild.open = true;
+    ui.dialog = el("dialog", { ariaLabel: "Cook Manager settings" },
+      el("div", { className: "bar" }, "Settings", el("button", { className: "link", textContent: "Done", onclick: () => ui.dialog.close() })), sheet);
+    ui.dialog.addEventListener("click", (e) => { if (e.target === ui.dialog) ui.dialog.close(); });
+    return ui.dialog;
+  }
+  /* Save, and show the reason if it isn't allowed. */
+  async _save(work, bad) {
+    bad.hidden = true;
+    try { await work; return true; } catch (err) {
+      bad.textContent = err?.message ?? "That couldn't be saved";
+      bad.hidden = false;
+      this._update();
+      return false;
+    }
+  }
+  _change(changes, bad) { return this._save(this._hass.callWS({ type: "cook_manager/settings/change", changes }), bad); }
+
+  /* One line: name, ⓘ, control. `now` returns what to show, or null if it isn't known. */
+  _row([label, help], now, set) {
+    const row = { now, help, label: el("span", { className: "label" }, label ?? ""), value: el("div", { className: "value" }), tip: el("div", { className: "tip", role: "note" }) };
+    const bad = el("div", { className: "bad", hidden: true });
+    row.set = (v) => set(v, bad);
+    row.node = el("div", { className: "set" }, row.label, this._infoButton(label ?? "this phone", row.tip), row.tip, row.value, bad);
+    this._ui.rows.push(row);
+    return row.node;
+  }
+  _settingRow(key) {
+    return this._row(TEXT[key], () => this._settings?.settings[key], (v, bad) => this._change({ [key]: v }, bad));
+  }
+  _limitRow(p) {
+    return this._row(LIMIT_TEXT, () => {
+      const value = this._settings?.limit_alerts[p.id];
+      return value ? { value, default: "critical", choices: ["off", "regular", "critical"] } : null;
+    }, (alert, bad) => this._save(this._hass.callWS({ type: "cook_manager/limit_alert/change", device_id: p.id, alert }), bad));
+  }
+  _entityRow(id, text) {
+    const isSwitch = id?.startsWith("switch.");
+    return this._row(text, () => {
+      const state = this._state(id);
+      if (!state || state.state === "unavailable") return null;
+      const a = state.attributes;
+      if (isSwitch) return { what: "switch", value: state.state === "on", label: text[0] ?? this._hass.entities[id]?.name ?? a.friendly_name };
+      return { value: num(state), unit: a.unit_of_measurement };
+    }, (v, bad) => this._save(isSwitch
+      ? this._hass.callService("switch", v ? "turn_on" : "turn_off", { entity_id: id })
+      : this._hass.callService("number", "set_value", { entity_id: id, value: v }), bad));
+  }
+  _degrees() { return this._hass.config?.unit_system?.temperature ?? "°"; }
+  _unit(s) {
+    return s.unit ?? { time: "min", temperature: this._degrees(), difference: this._degrees(), degrees: "°", percent: "%" }[s.what] ?? "";
+  }
+  _usual(s) {
+    if (s.default === undefined) return "";
+    const unit = this._unit(s);
+    return `Default: ${s.default == null ? "automatic" : s.what === "switch" ? (s.default ? "on" : "off") : s.choices ? CHOICES[s.default].toLowerCase() : `${s.default}${unit.length > 1 ? " " : ""}${unit}`}.`;
+  }
+  _updateRow(row) {
+    const s = row.now();
+    row.node.hidden = !s;
+    if (!s) return;
+    if (!row.control) {
+      if (s.what === "switch") {
+        row.control = el("button", { className: "switch", onclick: () => row.set(row.control.ariaChecked !== "true") });
+        row.control.setAttribute("role", "switch");
+      } else if (s.choices) {
+        row.control = el("select", { onchange: () => row.set(row.control.value) }, ...s.choices.map((c) => el("option", { value: c }, CHOICES[c])));
+      } else {
+        row.control = el("input", { type: "number", inputMode: "decimal", step: "any", placeholder: s.empty ? "Automatic" : "" });
+        row.control.addEventListener("change", () => {
+          const text = row.control.value;
+          if (row.control.validity.badInput || (text === "" && !s.empty)) row.control.value = row.now()?.value ?? "";
+          else row.set(text === "" ? null : Number(text));
+        });
+        row.control.addEventListener("keydown", (e) => { if (e.key === "Enter") row.control.blur(); });
+      }
+      row.value.append(row.control, ...(s.what === "switch" || s.choices ? [] : [el("span", {}, this._unit(s))]));
+    }
+    if (s.label) setText(row.label, s.label);
+    row.control.ariaLabel = row.label.textContent;
+    setText(row.tip, `${row.help} ${this._usual(s)}`.trim());
+    if (s.what === "switch") row.control.ariaChecked = String(s.value);
+    else if (this.shadowRoot.activeElement !== row.control) row.control.value = s.value ?? "";
+  }
+
+  /* A list of cuts. Picking one sets the target, which arms the alarm. */
+  _presetPicker(id, label) {
+    const node = el("select", { className: "presets", ariaLabel: label });
+    node.addEventListener("change", () => {
+      if (node.value !== "") this._call(id, "set_value", { value: Number(node.value) });
+      node.value = "";
+    });
+    this._ui.presets.push({ id, node });
+    return node;
+  }
+  _updatePresets() {
+    const ui = this._ui, own = this._setting("presets") ?? [];
+    for (const picker of ui.presets) {
+      const most = this._state(picker.id)?.attributes.max ?? Infinity;
+      const groups = {};
+      for (const p of [...own.map((o) => ({ ...o, group: "Yours" })), ...(this._settings?.presets ?? [])]) {
+        if (p.temperature <= most) (groups[p.group] ??= []).push(p);
+      }
+      const key = JSON.stringify(groups);
+      if (picker.key === key) continue;
+      picker.key = key;
+      picker.node.hidden = !Object.keys(groups).length;
+      picker.node.replaceChildren(el("option", { value: "" }, "Presets"), ...Object.entries(groups).map(([group, list]) =>
+        el("optgroup", { label: group }, ...list.map((p) => el("option", { value: p.temperature }, `${p.name}, ${p.temperature}°`)))));
+      picker.node.value = "";
+    }
+    const key = JSON.stringify(own);
+    if (ui.ownKey === key) return;
+    ui.ownKey = key;
+    ui.own.replaceChildren(...own.map((p, i) => {
+      const bad = el("div", { className: "bad", hidden: true });
+      return el("div", { className: "set" }, el("span", { className: "label" }, `${p.name}, ${p.temperature} ${this._degrees()}`),
+        el("button", { className: "link", textContent: "Remove", ariaLabel: `Remove ${p.name}`, onclick: () => this._change({ presets: own.filter((_, j) => j !== i) }, bad) }), bad);
+    }));
   }
   _suggested(p) { return this._state(p.dropout_alert)?.attributes.suggested; }
 
@@ -327,7 +620,7 @@ class CookManagerCard extends HTMLElement {
         else this._update();
       }, wait);
     };
-    const step = (by) => { s.input.value = Math.round((parseFloat(s.input.value) || 0) + by); send(600); };
+    const step = (sign) => { s.input.value = Math.round((parseFloat(s.input.value) || 0) + sign * (this._setting("target_step") ?? 1)); send(600); };
     s.input.addEventListener("change", () => send(0));
     s.input.addEventListener("focus", () => s.input.select());
     s.input.addEventListener("keydown", (e) => { if (e.key === "Enter") s.input.blur(); });
@@ -361,8 +654,19 @@ class CookManagerCard extends HTMLElement {
     setText(ui.main, !active ? "Start cook" : this._sure ? "Tap again to end" : "End cook");
     ui.main.classList.toggle("end", active); ui.main.classList.toggle("sure", !!this._sure);
     for (const [w, b] of Object.entries(ui.windows)) b.ariaPressed = String(w === String(this._range()));
-    ui.critical.ariaPressed = String(this._on(hub.critical_alerts));
-    setText(ui.criticalText, this._on(hub.critical_alerts) ? "Alarms sound even when silenced" : "Alarms respect silent mode");
+    const critical = this._on(hub.critical_alerts);
+    const muted = ["alert_meat", "alert_ambient"].some((k) => this._setting(k) === "off");
+    ui.critical.ariaPressed = String(critical);
+    ui.critical.classList.toggle("warn", muted);
+    setText(ui.criticalText, critical ? "Alarms sound even when silenced" : muted ? "Some alarm alerts are off" : "Alarms follow the phone's sound settings");
+    ui.gear.hidden = !this._settings;
+    const { phones } = this._ids;
+    const allOff = phones.length > 0 && phones.every((id) => this._state(id)?.state === "off");
+    ui.note.hidden = phones.length > 0 && !allOff;
+    setText(ui.noteText, allOff ? "Every phone is turned off, so nobody gets alerts." : "No phone is chosen, so nobody gets alerts. Add one under Configure, in Settings, Devices & services.");
+    ui.noteOpen.hidden = !allOff || !this._settings;
+    for (const row of ui.rows) this._updateRow(row);
+    this._updatePresets();
 
     let idle = 0;
     for (const p of probes) {
@@ -376,11 +680,13 @@ class CookManagerCard extends HTMLElement {
       setText(t.temp, shown == null ? "–" : `${shown.toFixed(1)}°`);
       t.tile.classList.toggle("old", !fresh);
       const rate = num(this._state(p.rate_of_rise));
-      const unit = this._state(p.rate_of_rise)?.attributes.unit_of_measurement ?? "";
+      const perMinute = this._setting("rate_per") === "minute";
+      const hourly = this._state(p.rate_of_rise)?.attributes.unit_of_measurement ?? "";
+      const unit = perMinute ? hourly.replace("/h", "/min") : hourly;
       const hot = this._on(p.too_hot);
       t.rate.classList.toggle("warn", hot);
       setText(t.rate, hot ? "Too hot for the probe" : !fresh ? (shown == null ? "No reading yet" : "Not reporting")
-        : rate == null ? "Working out the rate" : `${rate > 1 ? "▲" : rate < -1 ? "▼" : "▬"} ${Math.abs(rate).toFixed(0)} ${unit}`);
+        : rate == null ? "Working out the rate" : `${rate > 1 ? "▲" : rate < -1 ? "▼" : "▬"} ${perMinute ? (Math.abs(rate) / 60).toFixed(1) : Math.abs(rate).toFixed(0)} ${unit}`);
       const looks = this._suggested(p);
       t.hint.hidden = !looks;
       if (looks) setText(t.looks, `Reports like ${MODES[looks][0]} mode`);
@@ -447,9 +753,9 @@ class CookManagerCard extends HTMLElement {
   /* Charts */
   _draw(only) {
     if (!this._ui || !this._hass) return;
-    for (const [role, c] of Object.entries(this._charts)) if (!only || only === role) this._drawOne(c);
+    for (const [role, c] of Object.entries(this._charts)) if (!only || only === role) this._drawOne(c, role);
   }
-  _drawOne(c) {
+  _drawOne(c, role) {
     const W = c.plot.clientWidth, H = c.plot.clientHeight;
     if (!W || !H) return;
     const from = this._from(), to = Date.now();
@@ -468,10 +774,13 @@ class CookManagerCard extends HTMLElement {
       return;
     }
     let lo = Math.min(...values, ...targets) - 5, hi = Math.max(...values.map((v) => v + 5), ...targets.map((v) => v + 15));
-    if (hi - lo < 20) { const mid = (hi + lo) / 2; lo = mid - 10; hi = mid + 10; }
+    const low = this._setting(`${role}_chart_low`), high = this._setting(`${role}_chart_high`);
+    if (low != null || high != null) {
+      lo = low ?? Math.min(lo, high - 20); hi = high ?? Math.max(hi, low + 20);
+    } else if (hi - lo < 20) { const mid = (hi + lo) / 2; lo = mid - 10; hi = mid + 10; }
     const x = (t) => L + (t - from) / (to - from) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
 
-    const step = [5, 10, 20, 25, 50, 100, 200].find((s) => (hi - lo) / s <= H / 45) ?? 200;
+    const step = [5, 10, 20, 25, 50, 100, 200, 500].find((s) => (hi - lo) / s <= H / 45) ?? 500;
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
       root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--divider-color)" }),
         svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v));
@@ -483,8 +792,12 @@ class CookManagerCard extends HTMLElement {
       if (t < from || x(t) < L + 24 || x(t) > W - R - 24) continue;
       root.append(svg("text", { x: x(t), y: H - 4, "text-anchor": "middle" }, clock(t)));
     }
+    // With a fixed range, lines can run off the chart
+    const clip = svg("clipPath", { id: `${role}-plot` }), inside = svg("g", { "clip-path": `url(#${role}-plot)` });
+    clip.append(svg("rect", { x: 0, y: T - 2, width: W, height: H - T - B + 4 }));
+    root.append(clip, inside);
     for (const { p, targets: own } of lines) for (const v of own) {
-      root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), style: `stroke:${p.color}`, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
+      inside.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), style: `stroke:${p.color}`, "stroke-width": 1.5, "stroke-dasharray": "6 5" }));
     }
     for (const { p, points } of lines) {
       let d = "", px = -9, pt = 0;
@@ -494,7 +807,7 @@ class CookManagerCard extends HTMLElement {
         d += `${gap ? "M" : "L"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
         px = x(t); pt = t;
       });
-      if (d) root.append(svg("path", { d, fill: "none", style: `stroke:${p.color}`, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      if (d) inside.append(svg("path", { d, fill: "none", style: `stroke:${p.color}`, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
     }
     let note = "";
     if (c.hover != null && c.hover >= L && c.hover <= W - R) {
@@ -505,7 +818,7 @@ class CookManagerCard extends HTMLElement {
         const near = points.reduce((best, q) => (!best || Math.abs(q[0] - at) < Math.abs(best[0] - at) ? q : best), null);
         if (!near) continue;
         parts.push(`${p.name} ${near[1].toFixed(0)}°`);
-        root.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color}` }));
+        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color}` }));
       }
       note = [clock(at), ...parts].join("  ·  ");
     }

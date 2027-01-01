@@ -9,11 +9,14 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import slugify
 
 from .engine import Engine, Notify, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager
+from .settings import Level, Settings
 
 
 def _set_low(engine: Engine, probe: Probe, on: bool, now: float) -> list[Notify]:
@@ -34,35 +37,43 @@ class ProbeSwitchDescription(SwitchEntityDescription):
     ambient_only: bool = False
 
 
-def _set_critical(engine: Engine, on: bool, now: float) -> None:
-    engine.critical = on
-
-
-def _set_reminders(engine: Engine, on: bool, now: float) -> None:
-    engine.reminders = on
+def _critical_changes(settings: Settings, on: bool) -> dict[str, Any]:
+    """Make both kinds of temperature alarm critical, or take that back. Off stays off."""
+    return {
+        key: Level.CRITICAL if on else Level.REGULAR
+        for key in ("alert_meat", "alert_ambient")
+        if on or getattr(settings, key) is Level.CRITICAL
+    }
 
 
 @dataclass(frozen=True, kw_only=True)
 class SettingDescription(SwitchEntityDescription):
-    """A setting for all probes."""
+    """A setting for all probes that is also an entity. The card's gear has the rest."""
 
-    get: Callable[[Engine], bool]
-    set: Callable[[Engine, bool, float], None]
+    get: Callable[[Settings], bool]
+    changes: Callable[[Settings, bool], dict[str, Any]]
 
 
 SETTINGS = (
-    SettingDescription(key="critical_alerts", get=lambda e: e.critical, set=_set_critical),
+    SettingDescription(
+        key="critical_alerts",
+        get=lambda s: s.alert_meat is s.alert_ambient is Level.CRITICAL,
+        changes=_critical_changes,
+    ),
     SettingDescription(
         key="reminders",
         entity_category=EntityCategory.CONFIG,
-        get=lambda e: e.reminders,
-        set=_set_reminders,
+        get=lambda s: s.reminders,
+        changes=lambda s, on: {"reminders": on},
     ),
     SettingDescription(
         key="almost_done",
         entity_category=EntityCategory.CONFIG,
-        get=lambda e: e.almost_done,
-        set=lambda e, on, now: e.set_almost(now, on=on),
+        get=lambda s: s.alert_almost_done is not Level.OFF,
+        changes=lambda s, on: (
+            {} if on and s.alert_almost_done is not Level.OFF
+            else {"alert_almost_done": Level.REGULAR if on else Level.OFF}
+        ),
     ),
 )
 PROBE_SWITCHES = (
@@ -94,6 +105,13 @@ async def async_setup_entry(
     """Add the entities."""
     manager = entry.runtime_data
     async_add_entities(Setting(manager, d) for d in SETTINGS)
+    phones = [Phone(manager, service) for service in manager.phones]
+    registry = er.async_get(hass)
+    wanted = {phone.unique_id for phone in phones}
+    for old in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if old.translation_key == "phone" and old.unique_id not in wanted:
+            registry.async_remove(old.entity_id)  # no longer chosen in Configure
+    async_add_entities(phones)
     for probe_id, probe in manager.engine.probes.items():
         async_add_entities(
             [
@@ -118,11 +136,10 @@ class Setting(CookEntity, SwitchEntity):
     @property
     def is_on(self) -> bool:
         """Return the setting."""
-        return self.entity_description.get(self.engine)
+        return self.entity_description.get(self.engine.settings)
 
     def _set(self, on: bool) -> None:
-        self.entity_description.set(self.engine, on, self.manager.now())
-        self.manager.apply()
+        self.manager.change_settings(self.entity_description.changes(self.engine.settings, on))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn it on."""
@@ -160,3 +177,41 @@ class ProbeSwitch(ProbeEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn it off."""
         self._set(False)
+
+
+def _phone_name(hass: HomeAssistant, service: str) -> str:
+    """Return what the owner calls a phone, if the companion app says."""
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        name = entry.data.get("device_name", "")
+        if name and slugify(f"mobile_app_{name}") == service:
+            return name
+    return service.removeprefix("mobile_app_").replace("_", " ").capitalize()
+
+
+class Phone(CookEntity, SwitchEntity):
+    """Whether one of the chosen phones gets alerts."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, manager: Manager, service: str) -> None:
+        """Remember which phone."""
+        super().__init__(manager, "phone")
+        self._service = service
+        self._attr_unique_id = f"{manager.entry.entry_id}_phone_{service}"
+        name = _phone_name(manager.hass, service.removeprefix("notify."))
+        self._attr_translation_placeholders = {"phone": name}
+
+    @property
+    def is_on(self) -> bool:
+        """Return the setting."""
+        return self._service not in self.manager.phones_off
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Send alerts to this phone."""
+        self.manager.phones_off.discard(self._service)
+        self.manager.apply()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Stop sending alerts to this phone."""
+        self.manager.phones_off.add(self._service)
+        self.manager.apply()

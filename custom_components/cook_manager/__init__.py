@@ -15,11 +15,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .const import DOMAIN, ISSUE_POLLING, PLATFORMS, VERSION
+from . import websocket
+from .const import DOMAIN, ISSUE_POLLING, PLATFORMS, SIGNAL_SETTINGS, VERSION
 from .manager import CookManagerEntry, Manager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -32,6 +34,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     card = Path(__file__).parent / "www" / "cook-manager-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(card), False)])
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+
+    websocket.async_register(hass)
 
     async def set_target(call: ServiceCall) -> None:
         """Set the same high alarm on the chosen probes, once."""
@@ -79,11 +83,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> boo
     entry.runtime_data = manager = Manager(hass, entry)
     await manager.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    entry.async_on_unload(entry.add_update_listener(_async_updated))
+    # The card asks for the settings, which it can only have once this has returned
+    entry.async_on_unload(entry.async_on_state_change(
+        lambda: async_dispatcher_send(hass, SIGNAL_SETTINGS)
+    ))
     return True
 
 
-async def _async_reload(hass: HomeAssistant, entry: CookManagerEntry) -> None:
+async def _async_updated(hass: HomeAssistant, entry: CookManagerEntry) -> None:
+    """Start again with the new setup, unless only an alert's level changed."""
+    if entry.runtime_data.setup == Manager.setup_of(entry):
+        async_dispatcher_send(hass, SIGNAL_SETTINGS)
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 

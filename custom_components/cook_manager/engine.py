@@ -12,12 +12,10 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from . import settings as saved_settings
+from .settings import Settings
+
 REARM_BELOW = 10.0  # a probe must drop this far below "hot" before it can start another cook
-COLD = 80.0  # a probe below this has finished
-COLD_FOR = 5 * 60
-SILENT_END = 30 * 60  # probe put away: silent this long while the gateway is fine
-OUTAGE_END = 2 * 3600  # nothing at all heard for this long
-NO_ALARM_END = 60  # grace period after the last alarm is disarmed
 UNDO_FOR = 12 * 3600  # an ended cook can be brought back for this long
 TOGETHER = 5 * 60  # probes last heard within this of each other went silent at once
 GATEWAY_LATE = 30.0  # this long before the gateway counts as silent, it is already late
@@ -25,11 +23,11 @@ STEADY = 1.0  # a report after a smaller change was sent on the probe's timer
 STEADY_REPORTS = 3  # this many in a row show which mode a probe is in
 HYSTERESIS = 2.0
 AMBIENT_WINDOW = 25.0
-AMBIENT_DELAY = 10 * 60
+AMBIENT_DELAY = 3 * 60
+OLD_AMBIENT_DELAY = 10 * 60  # the default before 0.1.5
 
-ROR_WINDOW = 10 * 60
-ROR_MIN_SPAN = 4 * 60
-ROR_MIN_SAMPLES = 4
+HISTORY = 60 * 60  # the longest rate of rise average, so changing it takes effect at once
+ROR_MIN_SPAN = 0.4  # of the time it averages over
 
 
 class Role(StrEnum):
@@ -37,10 +35,6 @@ class Role(StrEnum):
 
     MEAT = "meat"
     AMBIENT = "ambient"
-
-
-# A probe at or above this is cooking. A smoker sitting in the sun can pass 100 °F
-HOT = {Role.MEAT: 100.0, Role.AMBIENT: 120.0}
 
 
 class Kind(StrEnum):
@@ -115,8 +109,7 @@ _ALARM_SAVED = (
 )
 _COOK_SAVED = (
     "active", "started", "awake", "ended", "cook_id", "alarm_used", "alarms_off_since",
-    "gateway_told", "critical", "master_target",
-    "reminders", "reminder_every", "almost_done", "almost_degrees",
+    "gateway_told", "master_target",
 )
 
 
@@ -204,11 +197,6 @@ class Probe:
         return [self.high, self.low] if self.role is Role.AMBIENT else [self.high]
 
     @property
-    def hot(self) -> float:
-        """Return the temperature at which it counts as cooking."""
-        return HOT[self.role]
-
-    @property
     def armed(self) -> bool:
         """Return whether any of its alarms is armed."""
         return any(alarm.armed for alarm in self.alarms)
@@ -227,17 +215,18 @@ class Probe:
         age = self.age(now)
         return age is not None and age <= self.stale_after
 
-    def rate(self, now: float) -> float | None:
+    def rate(self, now: float, window: float = 600.0) -> float | None:
         """Return the rate of rise in °F per hour, or None without enough good data.
 
-        A least-squares line over ten minutes. Two minutes is far too noisy for barbecue,
+        A least-squares line over the window. Two minutes is far too noisy for barbecue,
         where meat often climbs by less than 10 °F an hour.
         """
-        points = [p for p in self.history if p[0] >= now - ROR_WINDOW - self.stale_after]
+        points = [p for p in self.history if p[0] >= now - window - self.stale_after]
         if not self.fresh(now) or not points:
             return None
-        points = [p for p in points if p[0] >= points[-1][0] - ROR_WINDOW]
-        if len(points) < ROR_MIN_SAMPLES or points[-1][0] - points[0][0] < ROR_MIN_SPAN:
+        points = [p for p in points if p[0] >= points[-1][0] - window]
+        enough = 4 if window >= 600 else 3
+        if len(points) < enough or points[-1][0] - points[0][0] < ROR_MIN_SPAN * window:
             return None
         mean_t = sum(t for t, _ in points) / len(points)
         mean_v = sum(v for _, v in points) / len(points)
@@ -250,10 +239,12 @@ class Engine:
 
     def __init__(self) -> None:
         """Start with no probes and no cook."""
+        self.settings = Settings()
         self.probes: dict[str, Probe] = {}
         self.has_gateway = False
         self.gateway_last: float | None = None
         self.gateway_stale_after = 180.0
+        self.gateway_alert_after = 0.0  # a longer time that the user chose for the alert
         self.gateway_out = False
         self.slow_poll = 0.0  # extra silence to allow because the source polls too slowly
         self.since = 0.0  # when we could hear probes again, so earlier silence doesn't count
@@ -265,21 +256,17 @@ class Engine:
         self.alarm_used = False
         self.alarms_off_since: float | None = None
         self.gateway_told = False
-        self.critical = False
         self.master_target = 203.0
-        self.reminders = True
-        self.reminder_every = 5 * 60.0
-        self.almost_done = True
-        self.almost_degrees = 10.0
 
     # Saving and restoring
 
     def dump(self) -> dict[str, Any]:
         """Return everything needed to carry on after a restart."""
         return {
+            "settings": saved_settings.dump(self.settings),
             "cook": {key: getattr(self, key) for key in _COOK_SAVED},
             "probes": {
-                p.id: {key: getattr(p, key) for key in _PROBE_SAVED} | {
+                p.id: {key: getattr(p, key) for key in _PROBE_SAVED} | {"role": p.role} | {
                     side: {key: getattr(getattr(p, side), key) for key in _ALARM_SAVED}
                     for side in ("high", "low")
                 }
@@ -289,12 +276,18 @@ class Engine:
 
     def load(self, data: dict[str, Any]) -> None:
         """Restore a dump. Probes must be added first; unknown ones are ignored."""
+        cook = data.get("cook", {})
+        old = "settings" not in data
+        self.settings = saved_settings.load(
+            self.settings, saved_settings.before_0_1_5(cook) if old else data["settings"]
+        )
         for key in _COOK_SAVED:
-            if key in data.get("cook", {}):
-                setattr(self, key, data["cook"][key])
+            if key in cook:
+                setattr(self, key, cook[key])
         for probe_id, saved in data.get("probes", {}).items():
             if probe := self.probes.get(probe_id):
                 saved = _upgrade(saved)
+                usual = [(alarm.window, alarm.delay) for alarm in probe.alarms]
                 for target, keys, values in (
                     (probe, _PROBE_SAVED, saved),
                     (probe.high, _ALARM_SAVED, saved["high"]),
@@ -303,10 +296,27 @@ class Engine:
                     for key in keys:
                         if key in values:
                             setattr(target, key, values[key])
+                for alarm, (window, delay) in zip(probe.alarms, usual, strict=True):
+                    # Meat alarms have neither, so a probe that was meat gets the usual ones
+                    was_meat = not alarm.window and not alarm.delay if old else (
+                        saved.get("role") != probe.role
+                    )
+                    if was_meat:
+                        alarm.window, alarm.delay = window, delay
+                    elif old and alarm.delay == OLD_AMBIENT_DELAY:
+                        alarm.delay = AMBIENT_DELAY
                 probe.mode = Mode(probe.mode)
                 probe.suggested = Mode(probe.suggested) if probe.suggested else None
 
     # Readings
+
+    def hot(self, p: Probe) -> float:
+        """Return the temperature at which a probe counts as cooking."""
+        return self.settings.meat_hot if p.role is Role.MEAT else self.settings.ambient_hot
+
+    def rate(self, p: Probe, now: float) -> float | None:
+        """Return a probe's rate of rise in °F per hour, over the time the user chose."""
+        return p.rate(now, self.settings.rate_window)
 
     def sample(self, probe_id: str, value: float, at: float, now: float) -> list[Notify]:
         """Take a reading measured at `at`. Old and repeated readings are ignored."""
@@ -322,7 +332,7 @@ class Engine:
         self.heard(probe_id, at, now)
         p.value, p.last = value, at
         p.history.append((at, value))
-        while p.history[0][0] < at - ROR_WINDOW:
+        while p.history[0][0] < at - HISTORY:
             p.history.popleft()
 
         if not p.in_use:
@@ -330,8 +340,8 @@ class Engine:
         notes = self._check_return(p, now) + self._check_start(p, now)
         if self.active:
             p.seen_in_cook = True
-            p.hot_in_cook = p.hot_in_cook or value >= p.hot
-            p.cold_since = (p.cold_since or at) if value < COLD else None
+            p.hot_in_cook = p.hot_in_cook or value >= self.hot(p)
+            p.cold_since = (p.cold_since or at) if value < self.settings.cold else None
         for alarm in p.alarms:
             notes += self._check_alarm(p, alarm, now)
         return notes + self._check_almost(p)
@@ -433,22 +443,22 @@ class Engine:
         if not self.ended or p.id not in self.ended["silent"]:
             return []
         self.ended["silent"].remove(p.id)  # if it isn't hot now, it was taken out
-        if p.value < p.hot or not self.can_undo(now):
+        if p.value < self.hot(p) or not self.can_undo(now):
             return []
         self._bring_back(now)
         return [Notify(Kind.COOK_RESUMED, p.id, p.value)]
 
     def _check_start(self, p: Probe, now: float) -> list[Notify]:
         assert p.value is not None
-        if p.value < p.hot - REARM_BELOW:
+        if p.value < self.hot(p) - REARM_BELOW:
             p.start_ready = True
-        if p.value < p.hot or not p.start_ready:
+        if p.value < self.hot(p) or not p.start_ready:
             return []
         p.start_ready = False
         p.episode += 1
         if p.role is Role.MEAT and not p.high.armed:
             return [Notify(Kind.HOT_NO_ALARM, p.id, p.value)] if p.notify else []
-        return self.start(now)
+        return self._auto_start(now)
 
     def _check_alarm(self, p: Probe, alarm: Alarm, now: float) -> list[Notify]:
         """Trigger an armed alarm if the reading is past its target.
@@ -492,9 +502,9 @@ class Engine:
         """Say once that meat is getting close to its target."""
         assert p.value is not None
         alarm = p.high
-        if p.role is not Role.MEAT or not alarm.armed or alarm.triggered or not self.almost_done:
+        if p.role is not Role.MEAT or not alarm.armed or alarm.triggered:
             return []
-        early = alarm.target - self.almost_degrees
+        early = alarm.target - self.settings.almost_degrees
         if p.value <= early - HYSTERESIS:
             p.almost_ready = True
         elif p.value >= early and p.almost_ready:
@@ -511,12 +521,16 @@ class Engine:
         for p in self.probes.values():
             if not p.in_use:
                 continue
+            every = (
+                self.settings.reminder_every if p.role is Role.MEAT
+                else self.settings.ambient_reminder_every
+            )
             for alarm in p.alarms:
                 if p.fresh(now):  # the time in the window can run out between two readings
                     notes += self._check_alarm(p, alarm, now)
                 if (
-                    alarm.triggered and self.reminders
-                    and now - alarm.reminded >= self.reminder_every
+                    alarm.triggered and self.settings.reminders
+                    and now - alarm.reminded >= every
                 ):
                     alarm.reminded = now
                     if p.notify:
@@ -532,10 +546,13 @@ class Engine:
         probes = [p for p in self.probes.values() if p.in_use]
         gateway = self.gateway_ok(now)
         if gateway is False:
-            if now - max(self.gateway_last or 0.0, self.since) <= self.gateway_stale_after:
+            silent_for = now - max(self.gateway_last or 0.0, self.since)
+            if silent_for <= self.gateway_stale_after:
                 return []  # we have only just started listening
             self.gateway_out = True
-            if self.gateway_told or not any(p.armed and p.contact for p in probes):
+            if silent_for <= self.gateway_alert_after or self.gateway_told:
+                return []
+            if not any(p.armed and p.contact for p in probes):
                 return []
             self.gateway_told = True
             age = None if self.gateway_last is None else now - self.gateway_last
@@ -578,17 +595,21 @@ class Engine:
         return [p for p in self.probes.values() if p.in_use and p.seen_in_cook]
 
     def _end_reason(self, now: float) -> EndReason | None:
+        settings = self.settings
+        if not settings.auto_end:
+            self.alarms_off_since = None
+            return None
         used = self._in_cook()
         heard = [self.awake, self.since, *(p.seen for p in used if p.seen is not None)]
         if self.gateway_last is not None:
             heard.append(self.gateway_last)
-        if now - max(heard) >= OUTAGE_END:
+        if now - max(heard) >= settings.outage_end:
             return EndReason.OUTAGE
 
         if self.alarm_used and not self._any_alarm():
             if self.alarms_off_since is None:
                 self.alarms_off_since = now
-            elif now - self.alarms_off_since >= NO_ALARM_END:
+            elif now - self.alarms_off_since >= settings.no_alarm_end:
                 return EndReason.ALARMS_OFF
         else:
             self.alarms_off_since = None
@@ -602,10 +623,11 @@ class Engine:
             return None  # an outage proves nothing, and cold meat hasn't cooked yet
         put_away = False
         for p in deciding:
-            if self._silent_for(p, now) >= SILENT_END and self.silent(p, now):
+            if self._silent_for(p, now) >= settings.silent_end and self.silent(p, now):
                 put_away = True
             elif not (
-                p.fresh(now) and p.cold_since is not None and now - p.cold_since >= COLD_FOR
+                p.fresh(now) and p.cold_since is not None
+                and now - p.cold_since >= settings.cold_for
             ):
                 return None
         return EndReason.PUT_AWAY if put_away else EndReason.COLD
@@ -626,6 +648,10 @@ class Engine:
         self.cook_id += 1
         return self._wake(now)
 
+    def _auto_start(self, now: float) -> list[Notify]:
+        """Start a cook without being asked to, unless the user doesn't want that."""
+        return self.start(now) if self.settings.auto_start else []
+
     def _wake(self, now: float) -> list[Notify]:
         """Begin watching a new or returning cook."""
         told = self.ended is not None and self.ended["told"]
@@ -637,7 +663,7 @@ class Engine:
         for p in self.probes.values():
             fresh = p.fresh(now)
             p.seen_in_cook = fresh
-            p.hot_in_cook = fresh and p.value is not None and p.value >= p.hot
+            p.hot_in_cook = fresh and p.value is not None and p.value >= self.hot(p)
             p.cold_since = None
         return [Notify(Kind.HANDLED, about=Kind.COOK_ENDED)] if told else []
 
@@ -705,7 +731,7 @@ class Engine:
                 for key, value in was.items():
                     setattr(alarm, key, value)
         for p in self.probes.values():  # hot already, so that isn't news
-            if p.fresh(now) and p.value is not None and p.value >= p.hot:
+            if p.fresh(now) and p.value is not None and p.value >= self.hot(p):
                 p.start_ready = False
         return self._wake(now)
 
@@ -734,7 +760,7 @@ class Engine:
         if not armed or not p.in_use:
             return []
         self.alarm_used = True
-        return self.start(now)
+        return self._auto_start(now)
 
     def _change(
         self, p: Probe, alarm: Alarm, now: float,
@@ -767,17 +793,16 @@ class Engine:
 
     def _reset_almost(self, p: Probe, now: float) -> None:
         """Don't say "almost done" about meat that already was when this was set."""
-        early = p.high.target - self.almost_degrees
+        early = p.high.target - self.settings.almost_degrees
         p.almost_ready = p.value is None or not p.fresh(now) or p.value < early
 
-    def set_almost(
-        self, now: float, on: bool | None = None, degrees: float | None = None
-    ) -> None:
-        """Change the "almost done" alert."""
-        self.almost_done = self.almost_done if on is None else on
-        self.almost_degrees = self.almost_degrees if degrees is None else degrees
-        for p in self.probes.values():
-            self._reset_almost(p, now)
+    def change_settings(self, now: float, settings: Settings) -> None:
+        """Use other settings from now on."""
+        nearer = settings.almost_degrees != self.settings.almost_degrees
+        self.settings = settings
+        if nearer:
+            for p in self.probes.values():
+                self._reset_almost(p, now)
 
     def set_in_use(self, probe_id: str, in_use: bool, now: float) -> list[Notify]:
         """Include or leave out a probe."""
@@ -787,7 +812,7 @@ class Engine:
         p.in_use = in_use
         p.contact = not self.silent(p, now)
         p.seen_in_cook = in_use and self.active and p.fresh(now)
-        p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= p.hot
+        p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= self.hot(p)
         p.cold_since = None
         notes: list[Notify] = []
         for alarm in p.alarms:

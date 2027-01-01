@@ -12,6 +12,7 @@ from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_state_report_event,
@@ -21,23 +22,27 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from . import settings as setting_rules
 from . import thermoworks
 from .const import (
     CONF_GATEWAY,
     CONF_LIMIT,
-    CONF_LIMIT_CRITICAL,
+    CONF_LIMIT_ALERT,
+    CONF_NOTIFY,
     CONF_POLLING,
     CONF_ROLE,
     CONF_TEMPERATURE,
     DOMAIN,
     ISSUE_POLLING,
     POLL_SECONDS,
+    SIGNAL_SETTINGS,
     SUBENTRY_PROBE,
     THERMOWORKS,
 )
 from .engine import Engine, Mode, Notify, Probe, Role
 from .notifications import ACTION_EVENT, Notifications
 from .reading_log import ReadingLog
+from .settings import Level
 
 TICK = timedelta(seconds=5)
 MIN_STALE = 180.0
@@ -70,6 +75,10 @@ class Manager:
         self.hass = hass
         self.entry = entry
         self.engine = Engine()
+        self.engine.settings = setting_rules.defaults(self.celsius)
+        self.phones: list[str] = entry.options.get(CONF_NOTIFY, [])
+        self.phones_off: set[str] = set()
+        self.setup = self.setup_of(entry)
         self.engine.has_gateway = CONF_GATEWAY in entry.options
         self.notifications = Notifications(self)
         self.hub_device_id = dr.async_get(hass).async_get_or_create(
@@ -117,6 +126,7 @@ class Manager:
         """Restore the last session and start listening."""
         if saved := await self._store.async_load():
             self.engine.load(saved)
+            self.phones_off = set(saved.get("phones_off", []))
         self.engine.since = self.now()  # nothing could be heard while we weren't running
         entry, options = self.entry, self.entry.options
         entities = list(self._by_entity)
@@ -152,9 +162,25 @@ class Manager:
 
     async def async_stop(self) -> None:
         """Save everything."""
-        await self._store.async_save(self.engine.dump())
+        await self._store.async_save(self._dump())
+
+    def _dump(self) -> dict[str, Any]:
+        return self.engine.dump() | {"phones_off": sorted(self.phones_off)}
 
     # Helpers
+
+    @staticmethod
+    def setup_of(entry: CookManagerEntry) -> Any:
+        """Return everything in an entry that takes a reload to change."""
+        return dict(entry.options), {
+            i: (s.title, {k: v for k, v in s.data.items() if k != CONF_LIMIT_ALERT})
+            for i, s in entry.subentries.items()
+        }
+
+    @property
+    def celsius(self) -> bool:
+        """Return whether the user's own unit is Celsius."""
+        return self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS
 
     @staticmethod
     def now() -> float:
@@ -165,9 +191,9 @@ class Manager:
         """Return a probe's name."""
         return self.subentries[probe_id].title
 
-    def limit_critical(self, probe_id: str) -> bool:
-        """Return whether a probe's "too hot" alert should sound through silent mode."""
-        return self.subentries[probe_id].data.get(CONF_LIMIT_CRITICAL, False)
+    def limit_level(self, probe_id: str) -> Level:
+        """Return how a probe's "too hot" alert is sent. Changing that takes no reload."""
+        return Level(self.entry.subentries[probe_id].data.get(CONF_LIMIT_ALERT, Level.CRITICAL))
 
     def format_temperature(self, value: float | None) -> str:
         """Return a temperature in the user's own unit."""
@@ -189,7 +215,31 @@ class Manager:
             self.hass.async_create_task(self.notifications.async_send(note))
         for update in list(self._listeners):
             update()
-        self._store.async_delay_save(self.engine.dump, save_in)
+        self._store.async_delay_save(self._dump, save_in)
+
+    # Settings
+
+    @callback
+    def change_settings(self, changes: dict[str, Any]) -> None:
+        """Change settings to what the user entered. Raises ValueError if one isn't allowed."""
+        new = setting_rules.changed(self.engine.settings, changes, self.celsius)
+        self.engine.change_settings(self.now(), new)
+        self._read_others()
+        self.apply()
+        async_dispatcher_send(self.hass, SIGNAL_SETTINGS)
+
+    def describe_settings(self) -> dict[str, Any]:
+        """Return everything that the card's gear needs besides entities."""
+        registry = dr.async_get(self.hass)
+        devices = {
+            i: registry.async_get_device_by_identifier((DOMAIN, i), self.entry.entry_id)
+            for i, probe in self.engine.probes.items() if probe.limit is not None
+        }
+        return {
+            "settings": setting_rules.describe(self.engine.settings, self.celsius),
+            "presets": setting_rules.describe_presets(self.celsius),
+            "limit_alerts": {d.id: self.limit_level(i) for i, d in devices.items() if d},
+        }
 
     # Readings
 
@@ -270,9 +320,11 @@ class Manager:
                 probe.silent_after + self.engine.slow_poll,
             )
         transmit = self._transmit_interval(options.get(CONF_GATEWAY, "")) or GATEWAY_TRANSMIT
-        self.engine.gateway_stale_after = max(
-            MIN_GATEWAY_STALE, (self._interval or POLL_SECONDS) + 2 * transmit + 15
-        )
+        usual = max(MIN_GATEWAY_STALE, (self._interval or POLL_SECONDS) + 2 * transmit + 15)
+        # A longer time only delays the alert. The probes are still known to be out of reach
+        chosen = self.engine.settings.gateway_after
+        self.engine.gateway_stale_after = usual if chosen is None else min(usual, chosen)
+        self.engine.gateway_alert_after = chosen or 0
 
     @callback
     def _check_interval(self, interval: float) -> None:

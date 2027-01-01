@@ -13,6 +13,17 @@ from custom_components.cook_manager.engine import (
     Probe,
     Role,
 )
+from custom_components.cook_manager.settings import (
+    PRESETS,
+    RULES,
+    Level,
+    Settings,
+    changed,
+    defaults,
+    describe,
+    dump,
+    load,
+)
 
 T0 = 1_800_000_000.0
 
@@ -23,7 +34,8 @@ class Sim:
     def __init__(self, *probes, gateway=True, extras=False):
         self.e = Engine()
         if not extras:  # keep these out of tests about something else
-            self.e.reminders = self.e.almost_done = False
+            self.e.settings.reminders = False
+            self.e.settings.almost_degrees = 0  # it never comes
         self.e.has_gateway = gateway
         for p in probes or (Probe("red"),):
             self.e.probes[p.id] = p
@@ -54,6 +66,12 @@ class Sim:
 
     def kinds(self):
         return [n.kind for n in self.notes]
+
+
+def set_(s, **changes):
+    """Change settings, as shown in °F and minutes."""
+    s.e.change_settings(s.t, changed(s.e.settings, changes, celsius=False))
+    return s
 
 
 def ramp(a, b, mins):
@@ -114,10 +132,10 @@ def test_reminders_repeat_until_handled_even_if_meat_cools_or_goes_silent():
 
 def test_reminder_settings():
     s = Sim(extras=True)
-    s.e.reminder_every = 120
+    s.e.settings.reminder_every = 120
     s.alarm(target=150).run(5, red=151)
     assert len(s.notes) == 3
-    s.e.reminders = False
+    s.e.settings.reminders = False
     s.run(30, red=151)
     assert len(s.notes) == 3 and s.e.probes["red"].high.triggered
 
@@ -145,9 +163,9 @@ def test_almost_done_once_before_the_target():
     assert len(s.notes) == 1
     s.run(1, red=201)
     assert s.kinds() == [Kind.ALMOST_DONE, Kind.HIGH_ALARM]
-    s = Sim(extras=True)
-    s.e.set_almost(s.t, on=False)
-    assert s.alarm(target=203).run(30, red=ramp(150, 200, 30)).notes == []
+    s = Sim(extras=True).alarm(target=203)
+    set_(s, almost_degrees=20).run(30, red=ramp(150, 185, 30))
+    assert s.kinds() == [Kind.ALMOST_DONE] and s.notes[0].value < 185
 
 
 def pit(**kw):
@@ -155,11 +173,11 @@ def pit(**kw):
 
 
 def test_ambient_waits_inside_the_window_and_not_past_it():
-    s = pit().alarm("pit", 275).run(5, pit=250).run(9, pit=290)
-    s.run(1, pit=270).run(9, pit=300)  # back in range starts the time again
+    s = pit().alarm("pit", 275).run(5, pit=250).run(2, pit=290)
+    s.run(1, pit=270).run(2, pit=300)  # back in range starts the time again
     assert s.notes == []
     s.run(2, pit=290)
-    assert s.kinds() == [Kind.HIGH_ALARM] and s.notes[0].past_for >= 600
+    assert s.kinds() == [Kind.HIGH_ALARM] and s.notes[0].past_for >= 180
     s.run(1, pit=301).run(5, pit=310)  # worse than it was
     assert len(s.notes) == 2
     s.run(1, pit=260)
@@ -178,9 +196,9 @@ def test_ambient_time_runs_out_between_readings():
 def test_open_lid_is_fine_but_a_dying_fire_is_not():
     s = pit()
     s.e.set_low("pit", s.t, True, 225)
-    s.run(10, pit=250).run(5, pit=205).run(10, pit=245)
+    s.run(10, pit=250).run(2, pit=205).run(10, pit=245)
     assert s.notes == []
-    s.run(11, pit=215)
+    s.run(4, pit=215)
     assert s.kinds() == [Kind.LOW_ALARM]
     s.run(5, pit=199)
     assert s.kinds() == [Kind.LOW_ALARM] * 2
@@ -188,7 +206,7 @@ def test_open_lid_is_fine_but_a_dying_fire_is_not():
 
 def test_ambient_reminders_stop_when_back_in_range():
     s = pit().alarm("pit", 275).run(1, pit=250)
-    s.e.reminders = True
+    s.e.settings.reminders = True
     s.run(6, pit=310)
     assert [n.reminder for n in s.notes] == [False, True]
     assert len(s.run(20, pit=250).notes) == 2
@@ -251,7 +269,7 @@ def test_alarms_saved_by_0_1_2_are_kept():
     p = e.probes["pit"]
     assert (p.high.armed, p.high.target, p.high.ready) == (True, 260, False)
     assert (p.low.armed, p.low.target, p.low.ready) == (False, 225, True)
-    assert p.high.window == 25 and p.high.delay == 600 and not p.start_ready
+    assert p.high.window == 25 and p.high.delay == 180 and not p.start_ready
 
 
 def test_stale_and_repeated_readings_ignored():
@@ -285,7 +303,7 @@ def test_ambient_low_alarm_waits_until_smoker_is_hot():
     s.e.set_low("pit", s.t, True, 225)
     s.run(30, pit=ramp(60, 250, 30))
     assert s.e.active and s.notes == []
-    s.run(10, pit=ramp(250, 190, 10))
+    s.run(10, pit=ramp(250, 201, 10))
     assert s.kinds() == [Kind.LOW_ALARM]
 
 
@@ -642,3 +660,132 @@ def test_rate_unknown_when_it_would_mislead():
     assert p.rate(s.t) is None  # stale
     s.run(1, red=170)
     assert p.rate(s.t) is None  # the gap isn't a climb
+
+
+# Settings
+
+def test_settings_saved_by_0_1_4_are_kept_except_the_old_smoker_time():
+    e = Sim(Probe("pit", Role.AMBIENT)).e
+    alarm = {"armed": True, "target": 260.0, "window": 30.0, "delay": 600.0}
+    old = {
+        "cook": {"critical": True, "reminders": False, "reminder_every": 120.0,
+                 "almost_done": False, "almost_degrees": 7.0},
+        "probes": {"pit": {"high": alarm, "low": alarm | {"delay": 420.0}}},
+    }
+    e.load(old)
+    s, p = e.settings, e.probes["pit"]
+    assert s.alert_meat is s.alert_ambient is Level.CRITICAL
+    assert s.alert_almost_done is Level.OFF and s.alert_gateway is Level.REGULAR
+    assert (s.reminders, s.reminder_every, s.ambient_reminder_every) == (False, 120, 120)
+    assert s.almost_degrees == 7
+    assert (p.high.delay, p.high.window, p.low.delay) == (180, 30, 420)
+    p.high.delay = 600.0  # chosen by hand after the update
+    new = Sim(Probe("pit", Role.AMBIENT)).e
+    new.load(e.dump())
+    assert new.settings == s and new.probes["pit"].high.delay == 600
+
+
+def test_a_meat_probe_that_becomes_ambient_gets_the_usual_window():
+    meat = Sim().alarm(target=250).e.dump()
+    for saved in (meat, {k: v for k, v in meat.items() if k != "settings"}):
+        e = Sim(Probe("red", Role.AMBIENT)).e
+        e.load(saved)
+        p = e.probes["red"]
+        assert (p.high.window, p.high.delay, p.low.delay) == (25, 180, 180)
+        assert p.high.armed and p.high.target == 250
+
+
+def test_every_setting_survives_being_shown_and_saved():
+    for celsius in (False, True):
+        shown = {k: d["value"] for k, d in describe(defaults(celsius), celsius).items()}
+        shown |= {"presets": [{"name": "Tri-tip", "temperature": 55}], "gateway_after": 5}
+        new = changed(Settings(), shown, celsius)
+        assert {k: d["value"] for k, d in describe(new, celsius).items()} == shown
+        assert load(Settings(), dump(new)) == new
+    assert shown["raise_by"] == 3 and shown["max_target"] == 315.6
+    assert new.presets[0]["target"] == pytest.approx(131)
+
+
+@pytest.mark.parametrize("changes", [
+    {"nothing": 1}, {"reminder_every": 0}, {"reminder_every": None}, {"reminder_every": "5"},
+    {"reminder_every": True}, {"reminders": 1}, {"alert_meat": "loud"}, {"cold": 100},
+    {"ambient_hot": 75}, {"meat_chart_low": 200, "meat_chart_high": 100},
+    {"presets": [{"name": " ", "temperature": 130}]}, {"presets": [{"name": "Steak"}]},
+    {"reminder_every": float("nan")},
+])
+def test_settings_that_make_no_sense_are_refused(changes):
+    with pytest.raises(ValueError):
+        changed(Settings(), changes, celsius=False)
+
+
+def test_presets_are_all_allowed_targets():
+    assert all(RULES["presets"].low < t < 212 for cuts in PRESETS.values() for _, t in cuts)
+
+
+def test_without_automatic_start_only_the_button_starts_a_cook():
+    s = set_(Sim(Probe("red"), Probe("pit", Role.AMBIENT)), auto_start=False)
+    s.alarm("red", 150).run(5, red=145, pit=250)
+    assert not s.e.active
+    s.run(1, red=151, pit=250)
+    assert s.kinds() == [Kind.HIGH_ALARM]  # alarms don't need a cook
+    s.take(s.e.start(s.t))
+    assert s.e.active
+
+
+def test_without_automatic_end_a_cook_goes_on():
+    s = set_(Sim(), auto_end=False).alarm().run(5, red=150)
+    s.take(s.e.set_high("red", s.t, False))
+    s.run(20, red=70).run(200)
+    assert s.e.active and Kind.COOK_ENDED not in s.kinds()
+    s.take(s.e.end(s.t))
+    assert not s.e.active
+
+
+def test_start_and_end_follow_the_settings():
+    s = set_(Sim(Probe("pit", Role.AMBIENT)), ambient_hot=150, meat_hot=130, cold=100, cold_for=10)
+    s.run(5, pit=140)
+    assert not s.e.active
+    s.run(5, pit=155)
+    assert s.e.active
+    s.run(9, pit=95)
+    assert s.e.active
+    s.run(2, pit=95)
+    assert not s.e.active and s.notes[-1].reason is EndReason.COLD
+    s = set_(Sim(), silent_end=60, no_alarm_end=10).alarm().run(5, red=150).run(55)
+    assert s.e.active
+    assert not s.run(10).e.active
+    s = set_(Sim(gateway=False), outage_end=240, no_alarm_end=10).alarm().run(5, red=150)
+    s.take(s.e.set_high("red", s.t, False))
+    assert s.run(9, red=150).e.active and not s.run(2, red=150).e.active
+
+
+def test_smoker_reminders_have_their_own_time():
+    s = Sim(Probe("red"), Probe("pit", Role.AMBIENT), extras=True)
+    set_(s, ambient_reminder_every=2, reminder_every=10)
+    s.alarm("red", 150).alarm("pit", 275).run(1, red=120, pit=250).run(9, red=151, pit=310)
+    reminded = [n.probe_id for n in s.notes if n.reminder]
+    assert reminded == ["pit"] * 4
+
+
+def test_a_longer_gateway_time_rides_out_a_short_outage():
+    s = Sim(Probe("a", mode=Mode.RFX_1))
+    s.e.gateway_stale_after, s.e.gateway_alert_after = 90, 600
+    s.alarm("a").run(5, a=150)
+    s.gateway_up = False
+    s.run(8, step=5)
+    assert s.e.gateway_ok(s.t) is False
+    s.gateway_up = True
+    s.run(2, a=150)
+    assert s.notes == []
+    s.gateway_up = False
+    s.run(11, step=5)
+    assert s.kinds() == [Kind.GATEWAY_SILENT]
+
+
+def test_rate_follows_its_window_at_once():
+    s = set_(Sim(), rate_window=3).run(2, red=ramp(100, 110, 2))
+    p = s.e.probes["red"]
+    assert s.e.rate(p, s.t) == pytest.approx(300)
+    s.run(30, red=110)
+    assert s.e.rate(p, s.t) == pytest.approx(0)
+    assert s.e.rate(set_(s, rate_window=60).e.probes["red"], s.t) > 1

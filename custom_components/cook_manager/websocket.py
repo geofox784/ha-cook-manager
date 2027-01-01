@@ -1,0 +1,114 @@
+"""What the dashboard card uses for settings that aren't entities."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import probatio as vol
+from homeassistant.auth.permissions.const import POLICY_CONTROL
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+from .const import CONF_LIMIT_ALERT, DOMAIN, SIGNAL_SETTINGS
+from .manager import Manager
+from .settings import Level
+
+
+@callback
+def async_register(hass: HomeAssistant) -> None:
+    """Register the commands."""
+    for command in (subscribe, change, change_limit_alert):
+        websocket_api.async_register_command(hass, command)
+
+
+def _manager(hass: HomeAssistant) -> Manager | None:
+    entries = hass.config_entries.async_entries(DOMAIN)
+    loaded = entries and entries[0].state is ConfigEntryState.LOADED
+    return entries[0].runtime_data if loaded else None
+
+
+def _allowed(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> Manager | None:
+    """Return the manager if this user may change settings, and otherwise say why not."""
+    if (manager := _manager(hass)) is None:
+        connection.send_error(msg["id"], "not_running", "Cook Manager isn't running")
+        return None
+    # Someone who may only look at Cook Manager's entities may not change this either
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "switch", DOMAIN, f"{manager.entry.entry_id}_critical_alerts"
+    )
+    if not connection.user.permissions.check_entity(entity_id or "", POLICY_CONTROL):
+        connection.send_error(msg["id"], "unauthorized", "You aren't allowed to change settings")
+        return None
+    return manager
+
+
+@websocket_api.websocket_command({vol.Required("type"): "cook_manager/settings/subscribe"})
+@callback
+def subscribe(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send the settings now and after every change, or None while not running."""
+
+    @callback
+    def send() -> None:
+        manager = _manager(hass)
+        connection.send_message(websocket_api.event_message(
+            msg["id"], manager.describe_settings() if manager else None
+        ))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, send)
+    connection.send_result(msg["id"])
+    send()
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "cook_manager/settings/change",
+    vol.Required("changes"): dict,
+})
+@callback
+def change(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change settings, all or none of them."""
+    if (manager := _allowed(hass, connection, msg)) is None:
+        return
+    try:
+        manager.change_settings(msg["changes"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "cook_manager/limit_alert/change",
+    vol.Required("device_id"): cv.string,
+    vol.Required("alert"): vol.Coerce(Level),
+})
+@callback
+def change_limit_alert(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change how a probe's "too hot" alert is sent. It's kept with the probe's setup."""
+    if (manager := _allowed(hass, connection, msg)) is None:
+        return
+    device = dr.async_get(hass).async_get(msg["device_id"])
+    probe_id = next(
+        (i for d, i in (device.identifiers if device else ())
+         if d == DOMAIN and i in manager.subentries), None,
+    )
+    if probe_id is None:
+        connection.send_error(msg["id"], "invalid", "That isn't a Cook Manager probe")
+        return
+    sub = manager.entry.subentries[probe_id]
+    hass.config_entries.async_update_subentry(
+        manager.entry, sub, data={**sub.data, CONF_LIMIT_ALERT: msg["alert"].value}
+    )
+    connection.send_result(msg["id"])

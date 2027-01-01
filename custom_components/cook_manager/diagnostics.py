@@ -18,7 +18,8 @@ async def async_get_config_entry_diagnostics(
     now = manager.now()
     return {
         "options": {k: v for k, v in entry.options.items() if k != CONF_NOTIFY},
-        "phones": len(entry.options.get(CONF_NOTIFY, [])),
+        "phones": len(manager.phones),
+        "phones_off": len(manager.phones_off),
         "engine": manager.engine.dump(),
         "probes": {
             p.id: {
@@ -27,7 +28,7 @@ async def async_get_config_entry_diagnostics(
                 "connected": manager.engine.connected(p, now),
                 "silent_after": p.silent_after + manager.engine.slow_poll,
                 "stale_after": p.stale_after,
-                "rate": p.rate(now),
+                "rate": manager.engine.rate(p, now),
                 "history": [(round(t - now), v) for t, v in p.history],
                 "reading_log": manager.logs[p.id].dump(),
             }

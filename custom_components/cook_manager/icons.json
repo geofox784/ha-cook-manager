@@ -107,6 +107,12 @@
       },
       "almost_done": {
         "default": "mdi:thermometer-chevron-up"
+      },
+      "phone": {
+        "default": "mdi:cellphone-off",
+        "state": {
+          "on": "mdi:cellphone-message"
+        }
       }
     },
     "datetime": {

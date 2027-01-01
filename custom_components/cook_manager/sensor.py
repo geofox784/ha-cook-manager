@@ -40,7 +40,7 @@ class CookStarted(CookEntity, SensorEntity):
 
 
 class RateOfRise(ProbeEntity, SensorEntity):
-    """How fast the probe is heating up. Unknown without ten minutes or so of good data."""
+    """How fast the probe is heating up. Unknown without a few minutes of good data."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 0
@@ -57,7 +57,7 @@ class RateOfRise(ProbeEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the rate."""
-        rate = self.probe.rate(self.manager.now())
+        rate = self.engine.rate(self.probe, self.manager.now())
         return None if rate is None else round(rate / 1.8 if self._celsius else rate, 1)
 
     @property
