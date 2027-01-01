@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .engine import Mode, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager
-from .settings import RULES, What, to_shown
+from .settings import LOWEST_TARGET, RULES, What, to_shown
 
 
 def _set_window(probe: Probe, side: str, value: float) -> None:
@@ -124,7 +124,7 @@ async def async_setup_entry(
 class _Target(CookEntity, NumberEntity):
     _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.FAHRENHEIT
-    _attr_native_min_value = 32
+    _attr_native_min_value = LOWEST_TARGET
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
 
@@ -135,7 +135,7 @@ class _Target(CookEntity, NumberEntity):
 
 
 class MasterTarget(_Target):
-    """A target for every meat probe."""
+    """A target for every food probe."""
 
     @property
     def native_value(self) -> float:

@@ -35,19 +35,18 @@ from .const import (
     SUBENTRY_PROBE,
 )
 from .engine import Role
+from .manager import phone_services
 from .settings import Level
 
 _TEMPERATURE = {"domain": "sensor", "device_class": "temperature"}
 
 
 def _connections(hass: HomeAssistant) -> dict[Any, Any]:
-    phones = sorted(
-        name for name in hass.services.async_services().get("notify", {})
-        if name.startswith("mobile_app_")
-    )
     return {
         vol.Optional(CONF_NOTIFY, default=[]): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=phones, multiple=True, custom_value=True)
+            selector.SelectSelectorConfig(
+                options=phone_services(hass), multiple=True, custom_value=True
+            )
         ),
         vol.Optional(CONF_GATEWAY): selector.EntitySelector(
             selector.EntitySelectorConfig(

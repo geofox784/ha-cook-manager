@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .engine import Alarm, Role
 from .entity import CookEntity, ProbeEntity
@@ -67,6 +68,14 @@ class ProbeConnected(ProbeEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         """Return the state."""
         return self.engine.connected(self.probe, self.manager.now())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Tell the dashboard card when a silent probe last reported."""
+        seen = self.probe.seen
+        if seen is None or self.is_on:  # while it reports, this would change all the time
+            return {}
+        return {"last_seen": dt_util.utc_from_timestamp(seen).isoformat()}
 
 
 class _Triggered(ProbeEntity, BinarySensorEntity):

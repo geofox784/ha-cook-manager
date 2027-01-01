@@ -22,7 +22,7 @@ from .test_integration import ACTIVE, Kitchen
 
 ASSISTANT = "conversation"
 ALL = ("switch.red_high_alarm", "number.pit_high_target", "number.pit_low_target",
-       "button.cook_manager_start_cook", "button.cook_manager_end_cook")
+       "button.cook_manager_cook_start", "button.cook_manager_cook_end")
 
 
 class Assistant:
@@ -83,9 +83,9 @@ async def test_only_what_is_exposed_is_offered(ai):
         tool.parameters({"probes": ["Red"]})
     with pytest.raises(HomeAssistantError, match="high alarm on Pit"):
         await ai.call("set_alarm", probes=["Pit"])
-    ai.expose("button.cook_manager_start_cook")
+    ai.expose("button.cook_manager_cook_start")
     assert set(await ai.tools()) == {"get_status", "set_alarm", "start_cook"}
-    ai.expose("button.cook_manager_end_cook")
+    ai.expose("button.cook_manager_cook_end")
     assert set(await ai.tools()) == {
         "get_status", "set_alarm", "start_cook", "end_cook", "undo_end_cook"}
     assert await ai.hass.config_entries.async_unload(ai.k.entry.entry_id)

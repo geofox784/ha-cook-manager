@@ -95,7 +95,7 @@ class Settings:
     no_alarm_end: float = _setting(60.0, What.TIME, 0, 240)
 
     rate_window: float = _setting(600.0, What.TIME, 3, 60)
-    rate_per: Per = _setting(Per.HOUR, What.CHOICE, choices=Per)
+    rate_per: Per = _setting(Per.MINUTE, What.CHOICE, choices=Per)
     target_step: float = _setting(1.0, What.DEGREES, 1, 25)
     max_target: float = _setting(600.0, What.TEMPERATURE, 200, 1200)
     meat_chart_low: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
@@ -113,6 +113,7 @@ class Settings:
 
 RULES: dict[str, Rule] = {f.name: f.metadata["rule"] for f in fields(Settings)}
 MOST_PRESETS = 50
+LOWEST_TARGET = 32.0
 
 # Finished temperatures in °F. Doneness is from ThermoWorks' chart
 # (https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), the rest from

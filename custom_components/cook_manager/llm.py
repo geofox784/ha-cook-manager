@@ -109,7 +109,7 @@ def _probe_status(manager: Manager, probe: Probe, name: str, now: float) -> dict
     reporting = manager.engine.connected(probe, now)
     status: dict[str, Any] = {
         "name": name,
-        "measures": "meat" if probe.role is Role.MEAT else "smoker, grill or oven air",
+        "measures": "food" if probe.role is Role.MEAT else "smoker, grill or oven air",
         "reporting": reporting,
     }
     if not probe.in_use:

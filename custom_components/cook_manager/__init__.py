@@ -21,11 +21,16 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import websocket
 from .const import DOMAIN, ISSUE_POLLING, PLATFORMS, SIGNAL_SETTINGS, VERSION
+from .engine import Role
 from .manager import CookManagerEntry, Manager, running_manager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = f"/{DOMAIN}/cook-manager-card.js"
 ATTR_ENABLE = "enable"
+AMBIENT_ONLY = {
+    "low_alarm", "low_target", "low_alarm_triggered",
+    "high_window", "high_delay", "low_window", "low_delay",
+}
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -80,6 +85,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> boo
     entry.runtime_data = manager = Manager(hass, entry)
     await manager.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    for one in er.async_entries_for_config_entry(registry, entry.entry_id):
+        probe = manager.engine.probes.get(one.config_subentry_id or "")
+        if probe and probe.role is Role.MEAT and one.translation_key in AMBIENT_ONLY:
+            registry.async_remove(one.entity_id)  # it measured air before
     entry.async_on_unload(entry.add_update_listener(_async_updated))
     # The card asks for the settings, which it can only have once this has returned
     entry.async_on_unload(entry.async_on_state_change(
