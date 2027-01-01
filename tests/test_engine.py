@@ -727,11 +727,20 @@ def test_every_setting_survives_being_shown_and_saved():
     {"ambient_hot": 75}, {"meat_chart_low": 200, "meat_chart_high": 100},
     {"presets": [{"name": " ", "temperature": 130}]}, {"presets": [{"name": "Steak"}]},
     {"reminder_every": float("nan")}, {"probe_order": "a"}, {"probe_order": [1]},
-    {"layout": "under"}, {"meat_chart_time_every": 0},
+    {"layout": "under"}, {"chart_time_every": 0},
 ])
 def test_settings_that_make_no_sense_are_refused(changes):
     with pytest.raises(ValueError):
         changed(Settings(), changes, celsius=False)
+
+
+def test_time_settings_of_either_chart_from_before_0_1_9_are_kept_for_both():
+    new = load(Settings(), {"meat_chart_time": "clock", "ambient_chart_time": "elapsed",
+                            "meat_chart_lines": True, "ambient_chart_lines": False,
+                            "ambient_chart_time_every": None})
+    assert (new.chart_time, new.chart_lines, new.chart_time_every) == ("elapsed", True, None)
+    saved = {"chart_time": "clock", "ambient_chart_time": "elapsed"}
+    assert load(Settings(), saved).chart_time == "clock"
 
 
 def test_a_chart_range_from_before_0_1_8_stays_fixed():
