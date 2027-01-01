@@ -21,8 +21,8 @@ from .manager import CookManagerEntry, Manager
 from .settings import LOWEST_TARGET, RULES, What, to_shown
 
 
-def _set_window(probe: Probe, side: str, value: float) -> None:
-    getattr(probe, side).window = value
+def _set_zone(probe: Probe, side: str, value: float) -> None:
+    getattr(probe, side).zone = value
 
 
 def _set_delay(probe: Probe, side: str, value: float) -> None:
@@ -83,8 +83,8 @@ AMBIENT_SETTINGS = tuple(
             native_max_value=200,
             native_step=1,
             mode=NumberMode.BOX,
-            get=lambda p, side: getattr(p, side).window,
-            set=_set_window,
+            get=lambda p, side: getattr(p, side).zone,
+            set=_set_zone,
         ),
         AmbientDescription(
             key=f"{side}_delay",

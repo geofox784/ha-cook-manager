@@ -7,6 +7,7 @@ from typing import Any
 import probatio as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.components import websocket_api
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -16,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import (
     COLORS,
     CONF_COLOR,
+    CONF_FIRST_NAME,
     CONF_LIMIT_ALERT,
     CONF_NOTIFY,
     CONF_ROLE,
@@ -96,12 +98,13 @@ def change(
     vol.Optional(CONF_ROLE): vol.Coerce(Role),
     vol.Optional(CONF_COLOR): vol.In(COLORS),
     vol.Optional(CONF_LIMIT_ALERT): vol.Coerce(Level),
+    vol.Optional(CONF_NAME): vol.All(cv.string, vol.Length(max=50)),
 })
 @callback
 def change_probe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Change what is kept with a probe's setup. All but the alert's level take a reload."""
+    """Change what is kept with a probe's setup. Its role and color take a reload."""
     if (manager := _allowed(hass, connection, msg)) is None:
         return
     device = dr.async_get(hass).async_get(msg["device_id"])
@@ -116,7 +119,15 @@ def change_probe(
     changes = {
         key: str(msg[key]) for key in (CONF_ROLE, CONF_COLOR, CONF_LIMIT_ALERT) if key in msg
     }
-    hass.config_entries.async_update_subentry(manager.entry, sub, data={**sub.data, **changes})
+    title = sub.title
+    if CONF_NAME in msg:  # an empty one brings back the first name
+        first = manager.first_name(probe_id)
+        title = msg[CONF_NAME].strip() or first
+        changes[CONF_FIRST_NAME] = first
+        dr.async_get(hass).async_update_device(msg["device_id"], name_by_user=None)
+    hass.config_entries.async_update_subentry(
+        manager.entry, sub, title=title, data={**sub.data, **changes}
+    )
     connection.send_result(msg["id"])
 
 

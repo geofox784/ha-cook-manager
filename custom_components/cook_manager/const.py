@@ -3,7 +3,7 @@
 from homeassistant.const import Platform
 
 DOMAIN = "cook_manager"
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 SUBENTRY_PROBE = "probe"
 
 PLATFORMS = [
@@ -25,6 +25,7 @@ CONF_ROLE = "role"
 CONF_COLOR = "color"
 CONF_LIMIT = "max_temperature"  # saved in °F, or None for no limit
 CONF_LIMIT_ALERT = "limit_alert"
+CONF_FIRST_NAME = "first_name"  # what a probe was called before it was renamed on the card
 SIGNAL_SETTINGS = f"{DOMAIN}_settings"  # the settings changed, or Cook Manager started or stopped
 
 # How often the source should poll. ThermoWorks' free plan allows 4 requests a minute and

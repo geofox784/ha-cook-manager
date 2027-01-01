@@ -40,8 +40,15 @@ cards:
   - type: custom:cook-manager-card
 ```
 
-The chart starts on *This cook* during a cook. Another time picked from the list above it is
-remembered separately on each device.
+The charts start on *This cook* during a cook. Another time picked from the list above them is
+remembered separately on each device. The list above each chart sets which temperatures it shows:
+everything, only the readings, a fixed range or, for ambient probes, from 10° below the low alarm
+to 10° above the high one. The cog beside it has the chart's other settings: clock time or time
+since the start of the cook, vertical lines, and how far apart the lines and times are.
+
+Tap a probe's name to change it, for example to *Chicken*. Alerts and Home Assistant use the new
+name too. Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for
+a moment first.
 
 Each probe's arrow points sideways while the temperature is level, and turns further up or down the
 faster it changes. A triggered alarm turns its probe red. A probe that stopped reporting shows
@@ -50,7 +57,8 @@ dark theme.
 
 The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
 integration, so they apply on all devices and when no dashboard is open. It also switches
-a probe between food and air, changes its color and adds phones. *Configure* has the rest of the
+a probe between food and air, changes its color, puts the charts beside the probes on wide
+screens, and adds phones. *Configure* has the rest of the
 setup: the gateway, the polling interval and removing phones.
 
 ## How it behaves
@@ -72,8 +80,8 @@ These are the defaults. The gear can change the temperatures and times.
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
 | **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and smoker alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a food probe's target |
-| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row in the warning zone, which is anything nearer than that. The chart shades the zone and draws a dashed line where the immediate alert starts. Change the zone with the button next to each ambient alarm on the card. Its reminders stop when the temperature is back in range |
-| **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
+| **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off behind the gear. Its reminders stop when the temperature is back out of the zone |
+| **Low alarms** | are only for ambient probes, and wait until the probe has been above the warning zone |
 | **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
 

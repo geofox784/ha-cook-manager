@@ -29,6 +29,29 @@ class Per(StrEnum):
     MINUTE = "minute"
 
 
+class Range(StrEnum):
+    """Which temperatures a chart shows."""
+
+    FIT = "fit"  # the readings and the alarms
+    READINGS = "readings"
+    ALARMS = "alarms"  # from a little below the low alarm to a little above the high one
+    FIXED = "fixed"
+
+
+class TimeAs(StrEnum):
+    """How a chart shows time."""
+
+    CLOCK = "clock"
+    ELAPSED = "elapsed"  # since the cook started
+
+
+class Layout(StrEnum):
+    """Where the charts go on a wide screen."""
+
+    ABOVE = "above"
+    BESIDE = "beside"
+
+
 class What(StrEnum):
     """What a setting's number means."""
 
@@ -39,6 +62,7 @@ class What(StrEnum):
     DIFFERENCE = "difference"  # a number of degrees, converted between units
     PERCENT = "percent"
     PRESETS = "presets"
+    ORDER = "order"  # the probes' device ids
 
 
 @dataclass(frozen=True)
@@ -61,6 +85,26 @@ def _alert() -> Any:
     return _setting(Level.REGULAR, What.CHOICE, choices=Level)
 
 
+def _range() -> Any:
+    return _setting(Range.FIT, What.CHOICE, choices=Range)
+
+
+def _limit() -> Any:
+    return _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
+
+
+def _margin() -> Any:
+    return _setting(10.0, What.DIFFERENCE, 0, 200)
+
+
+def _time_as() -> Any:
+    return _setting(TimeAs.CLOCK, What.CHOICE, choices=TimeAs)
+
+
+def _every(what: What, high: float) -> Any:
+    return _setting(None, what, 1, high, empty=True)
+
+
 @dataclass
 class Settings:
     """Everything that can be changed from the card's gear, except each probe's own settings."""
@@ -78,6 +122,7 @@ class Settings:
 
     almost_degrees: float = _setting(10.0, What.DIFFERENCE, 1, 100)
     raise_by: float = _setting(5.0, What.DIFFERENCE, 1, 50)
+    warning_zone: bool = _setting(True, What.SWITCH)  # of ambient alarms
     reminders: bool = _setting(True, What.SWITCH)
     reminder_every: float = _setting(300.0, What.TIME, 1, 120)
     ambient_reminder_every: float = _setting(300.0, What.TIME, 1, 120)
@@ -96,11 +141,30 @@ class Settings:
     rate_window: float = _setting(600.0, What.TIME, 3, 60)
     rate_per: Per = _setting(Per.MINUTE, What.CHOICE, choices=Per)
     fine_steps: bool = _setting(False, What.SWITCH)
+    whole_degrees: bool = _setting(False, What.SWITCH)
+    layout: Layout = _setting(Layout.ABOVE, What.CHOICE, choices=Layout)
     max_target: float = _setting(600.0, What.TEMPERATURE, 200, 1200)
-    meat_chart_low: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
-    meat_chart_high: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
-    ambient_chart_low: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
-    ambient_chart_high: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
+    meat_chart_range: Range = _range()
+    meat_chart_margin: float = _margin()
+    meat_chart_low: float | None = _limit()
+    meat_chart_high: float | None = _limit()
+    meat_chart_step: float | None = _every(What.DIFFERENCE, 500)
+    meat_chart_time: TimeAs = _time_as()
+    meat_chart_time_every: float | None = _every(What.TIME, 1440)
+    meat_chart_lines: bool = _setting(False, What.SWITCH)
+    meat_chart_line_every: float | None = _every(What.TIME, 1440)
+    ambient_chart_range: Range = _range()
+    ambient_chart_margin: float = _margin()
+    ambient_chart_low: float | None = _limit()
+    ambient_chart_high: float | None = _limit()
+    ambient_chart_step: float | None = _every(What.DIFFERENCE, 500)
+    ambient_chart_time: TimeAs = _time_as()
+    ambient_chart_time_every: float | None = _every(What.TIME, 1440)
+    ambient_chart_lines: bool = _setting(False, What.SWITCH)
+    ambient_chart_line_every: float | None = _every(What.TIME, 1440)
+    probe_order: list[str] = field(
+        default_factory=list, metadata={"rule": Rule(What.ORDER)}
+    )
     presets: list[dict[str, Any]] = field(
         default_factory=list, metadata={"rule": Rule(What.PRESETS, 32, 1200)}
     )
@@ -112,6 +176,7 @@ class Settings:
 
 RULES: dict[str, Rule] = {f.name: f.metadata["rule"] for f in fields(Settings)}
 MOST_PRESETS = 50
+MOST_PROBES = 100
 LOWEST_TARGET = 32.0
 
 # Finished temperatures in °F. Doneness is from ThermoWorks' chart
@@ -205,6 +270,12 @@ def _from_shown(key: str, value: Any, celsius: bool) -> Any:
         return rule.choices(value)
     if rule.what is What.PRESETS:
         return _presets(rule, value, celsius)
+    if rule.what is What.ORDER:
+        if not isinstance(value, list) or len(value) > MOST_PROBES or not all(
+            isinstance(one, str) and len(one) <= 64 for one in value
+        ):
+            raise ValueError("That isn't an order of probes")
+        return value
     return _number(rule, value, celsius)
 
 
@@ -241,6 +312,10 @@ def dump(settings: Settings) -> dict[str, Any]:
 
 def load(settings: Settings, saved: dict[str, Any]) -> Settings:
     """Return the settings with saved values, ignoring any that no longer exist."""
+    for role in ("meat", "ambient"):  # until 0.1.8, filling in either of these was enough
+        ends = (saved.get(f"{role}_chart_low"), saved.get(f"{role}_chart_high"))
+        if f"{role}_chart_range" not in saved and ends != (None, None):
+            saved = saved | {f"{role}_chart_range": Range.FIXED}
     return replace(settings, **{
         key: rule.choices(saved[key]) if rule.choices else saved[key]
         for key, rule in RULES.items() if key in saved
@@ -271,7 +346,7 @@ def describe(settings: Settings, celsius: bool) -> dict[str, dict[str, Any]]:
         }
         if rule.choices:
             one["choices"] = list(rule.choices)
-        elif rule.what is not What.SWITCH:
+        elif rule.what not in (What.SWITCH, What.ORDER):
             one["min"], one["max"] = limits(rule, celsius)
             one["step"] = rule.step
             one["empty"] = rule.empty

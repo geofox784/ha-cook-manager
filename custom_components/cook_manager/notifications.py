@@ -276,10 +276,14 @@ class Notifications:
             buttons.append(("RAISE", token, f"+{step:g} {unit}"))
             message = f"It reached its {show(note.target)} target."
         else:
-            where = "above its high" if high else "below its low"
-            message = f"It's {where} limit of {show(note.target)}."
-            if note.past_for >= 60:
-                message = f"{message[:-1]}, and has been for {_ago(note.past_for)}."
+            limit = f"its {'high' if high else 'low'} limit of {show(note.target)}"
+            waited = f" for {_ago(note.past_for)}" if note.past_for >= 60 else ""
+            if note.value is not None and alarm.past(note.value) >= 0:
+                message = f"It {'reached' if high else 'dropped to'} {limit}"
+                message += f", and has been too {'hot' if high else 'cold'}{waited}." * bool(waited)
+                message = message.removesuffix(".") + "."
+            else:
+                message = f"It's been in the warning zone{waited}, close to {limit}."
         buttons.append(("DISARM", token, "Disarm this alarm"))
         title = f"{name} is at {show(note.value)}"
         if note.age is not None:

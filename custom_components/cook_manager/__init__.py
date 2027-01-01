@@ -98,8 +98,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> boo
 
 
 async def _async_updated(hass: HomeAssistant, entry: CookManagerEntry) -> None:
-    """Start again with the new setup, unless only an alert's level changed."""
+    """Start again with the new setup, unless only names or an alert's level changed."""
     if entry.runtime_data.setup == Manager.setup_of(entry):
+        entry.runtime_data.rename_probes()
         async_dispatcher_send(hass, SIGNAL_SETTINGS)
         return
     await hass.config_entries.async_reload(entry.entry_id)
