@@ -21,7 +21,7 @@ const TEXT = {
   alert_gateway: ["Gateway lost", "Also covers all probes going silent at once. Alarms can't sound until contact is back."],
   alert_mode: ["Probe seems to be in another mode", "Sent when a probe's reports don't fit its dropout setting. This card shows it too."],
   alert_battery: ["Low battery", "Sent once when the battery of a probe or the gateway gets low, and again only after it was charged."],
-  battery_low: ["Battery is low at", "From here down you get the alert, and the battery on the probe's tile is red."],
+  battery_low: ["Battery is low at", "From here down you get the alert, and a red battery appears on the probe's tile."],
   alert_cook_ended: ["Cook automatically ended", "Sent when a cook ends by itself, or when you end it from one alert while other alarms are armed. Turning this off doesn't stop cooks from ending. This card also has Undo."],
   alert_cook_resumed: ["Cook came back", "Sent when a cook ended because its probes went silent, and one returns still hot."],
   critical_volume: ["Critical volume on iPhone", "How loud critical alerts are. Android uses the phone's own alarm volume."],
@@ -49,6 +49,7 @@ const TEXT = {
   rate_per: ["Rate of rise per", "What this card shows. Home Assistant has a sensor for each: Rate of rise, and Rate of rise per minute."],
   fine_steps: ["1° steps for − and +", "One tap of the − or + beside a target goes to the next multiple of 5°. Turn this on to change targets by 1° instead. You can type any target either way."],
   max_target: ["Highest target", "The most you can enter as a target. Raise it for a pizza oven."],
+  show_battery: ["Always show battery level", "Off: the battery only appears beside the temperature when it's low. Settings, under Alerts, has the level that counts as low."],
   whole_degrees: ["Whole degrees", "Shows 201° instead of 201.3°. A food probe shows its target only once it has really reached it, so 202.9° is still 202°."],
   layout: ["Charts on a wide screen", "To the right of the probes, which are then stacked on the left, or above them. Phones always have the charts above."],
   smoker_margin: ["Alarms on each side, by", "For all ambient presets, yours and the built-in ones. A preset sets the high alarm this far above its temperature and the low alarm this far below it. The warning zone is the last part before each alarm."],
@@ -726,7 +727,7 @@ class CookManagerCard extends HTMLElement {
         ...(ambient ? [title("Ambient"), el("p", {}, SMOKER_HELP), ...this._ownPresets("smoker_presets", "Temp"), ...all("smoker_margin")] : [])),
       this._section("Lost contact", "signal-off", this._buildDrops(probes)),
       this._section("Rate of rise", "trending-up", ...all("show_rate", "rate_per", "rate_window")),
-      this._section("Display and targets", "tune", ...all("whole_degrees", "fine_steps", "max_target"), ...(ambient ? all("warning_zone") : [])));
+      this._section("Display and targets", "tune", ...all("show_battery", "whole_degrees", "fine_steps", "max_target"), ...(ambient ? all("warning_zone") : [])));
   }
   _nameRow(p) {
     const bad = el("div", { className: "bad", hidden: true });
@@ -1115,13 +1116,15 @@ class CookManagerCard extends HTMLElement {
       setText(t.brief, none ? "--" : `${round}°`);
       t.tile.classList.toggle("old", !fresh);
       const { battery, wired } = this._settings?.probes[p.id] ?? {}, charge = num(this._state(battery));
-      t.battery.hidden = !battery;
-      if (battery) {
+      if (!battery) t.battery.hidden = true;
+      else {
         // Like the temperature, the level is only current while the probe, or the gateway it's wired to, reports
         const known = charge != null && (wired && hub.gateway_connected ? this._on(hub.gateway_connected) : fresh);
         setText(t.charge, known ? String(Math.round(charge)) : "?");
         t.battery.style.setProperty("--level", `${known ? charge : 0}%`);
-        t.battery.classList.toggle("low", known && charge <= this._setting("battery_low"));
+        const low = known && charge <= this._setting("battery_low");
+        t.battery.classList.toggle("low", low);
+        t.battery.hidden = !low && !this._setting("show_battery");
         t.battery.title = `${wired ? "Gateway battery" : "Battery"}: ${charge == null ? "unknown" : `${Math.round(charge)}%${known ? "" : " when last seen"}`}`;
       }
       const rate = num(this._state(p.rate_of_rise));

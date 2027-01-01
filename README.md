@@ -54,10 +54,11 @@ that time. Times when a probe wasn't reporting are left empty.
 There is no limit on the number of probes, of either kind. There are eight colors, so from the ninth
 probe on, some start with the same one.
 
-To the left of each temperature is the battery level of the probe's device, if Home Assistant has a
-sensor for it. It shows a ? while the probe isn't reporting. A probe that is wired to a gateway shows
-the gateway's battery. From 20% down it's red and you get an alert, once until it's charged. *Alerts*
-in the settings changes the percentage.
+When the battery of a probe's device is low, 20% by default, you get an alert, once until it's charged,
+and its level appears in red to the left of the temperature. *Alerts* in the settings changes the
+percentage. *Always show battery level*, behind the probes' gear, also shows it when it isn't low, with
+a ? while the probe isn't reporting. This needs a battery sensor in Home Assistant. A probe that is
+wired to a gateway shows the gateway's battery.
 
 The cog above the probes has everything about them: names, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
