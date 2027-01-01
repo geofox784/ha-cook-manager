@@ -192,10 +192,3 @@ data:
 
 `engine.py` has all the cooking logic, `settings.py` every setting, and neither has
 Home Assistant imports, so tests simulate whole cooks. Run `pip install -r requirements-test.txt`, then `pytest` and `ruff check .`.
-
-## License
-
-Cook Manager is free for personal and other noncommercial use, under the
-[PolyForm Strict License 1.0.0](LICENSE). You may not sell, change or share it. Versions up to 0.1.7
-were released under the MIT license, which still applies to them. To help, see
-[CONTRIBUTING.md](CONTRIBUTING.md).
