@@ -45,7 +45,11 @@ during a cook, and another pick is remembered on each device. The arrows above e
 which temperatures it shows: everything, only the readings, a fixed range or, for ambient probes,
 from 10° below the low alarm to 10° above the high one. The cog has the chart's other settings,
 and those that apply to both charts: clock time or time since the start of the cook, and vertical
-lines.
+lines. It can also hide any of the chart's probes. That changes only the chart, not the alarms, and a
+hidden probe is shown again once you remove it and add it back.
+
+There is no limit on the number of probes, of either kind. There are eight colors, so from the ninth
+probe on, some start with the same one.
 
 The cog above the probes has everything about them: names, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use

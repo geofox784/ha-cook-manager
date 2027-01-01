@@ -10,8 +10,10 @@ from homeassistant.components.switch import SwitchEntity, SwitchEntityDescriptio
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import SIGNAL_SETTINGS
 from .engine import Engine, Notify, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager, phone_name
@@ -168,6 +170,8 @@ class ProbeSwitch(ProbeEntity, SwitchEntity):
         self.manager.apply(
             self.entity_description.set(self.engine, self.probe, on, self.manager.now())
         )
+        if self.entity_description.key == "in_use":  # the card shows it in its chart again
+            async_dispatcher_send(self.hass, SIGNAL_SETTINGS)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn it on."""

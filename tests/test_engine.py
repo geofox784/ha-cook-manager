@@ -734,6 +734,18 @@ def test_settings_that_make_no_sense_are_refused(changes):
         changed(Settings(), changes, celsius=False)
 
 
+def test_a_probe_hidden_in_the_chart_is_back_once_it_is_added_again():
+    s = Sim(Probe("red"), Probe("blue"))
+    for p in s.e.probes.values():
+        p.charted = False
+    s.e.set_in_use("red", False, s.t)
+    s.e.set_in_use("red", True, s.t)
+    new = Engine()
+    new.probes = {i: Probe(i) for i in ("red", "blue")}
+    new.load(s.e.dump())
+    assert [p.charted for p in new.probes.values()] == [True, False]
+
+
 def test_time_settings_of_either_chart_from_before_0_1_9_are_kept_for_both():
     new = load(Settings(), {"meat_chart_time": "clock", "ambient_chart_time": "elapsed",
                             "meat_chart_lines": True, "ambient_chart_lines": False,

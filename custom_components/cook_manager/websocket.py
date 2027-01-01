@@ -12,7 +12,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 
 from .const import (
     COLORS,
@@ -99,12 +102,13 @@ def change(
     vol.Optional(CONF_COLOR): vol.In(COLORS),
     vol.Optional(CONF_LIMIT_ALERT): vol.Coerce(Level),
     vol.Optional(CONF_NAME): vol.All(cv.string, vol.Length(max=50)),
+    vol.Optional("charted"): bool,
 })
 @callback
 def change_probe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Change what is kept with a probe's setup. Its role and color take a reload."""
+    """Change a probe's own settings. Its role and color take a reload."""
     if (manager := _allowed(hass, connection, msg)) is None:
         return
     device = dr.async_get(hass).async_get(msg["device_id"])
@@ -115,6 +119,10 @@ def change_probe(
     if probe_id is None:
         connection.send_error(msg["id"], "invalid", "That isn't a Cook Manager probe")
         return
+    if "charted" in msg:
+        manager.engine.probes[probe_id].charted = msg["charted"]
+        manager.apply()
+        async_dispatcher_send(hass, SIGNAL_SETTINGS)
     sub = manager.entry.subentries[probe_id]
     changes = {
         key: str(msg[key]) for key in (CONF_ROLE, CONF_COLOR, CONF_LIMIT_ALERT) if key in msg

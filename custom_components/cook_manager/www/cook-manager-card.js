@@ -72,6 +72,7 @@ const PROBE_TEXT = {
 const LEVELS_HELP = "Each alert can be turned off. Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
 const PRESETS_HELP = "Tap the fork and knife beside a food probe's alarm to pick one. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
 const SMOKER_HELP = "Tap the star on the smoker's tile to pick one. That sets and arms its high and low alarms around it. Your own come first in that list.";
+const CHARTED_HELP = "Hiding a probe only takes its line and its alarms' lines out of the chart. Its alarms still work. It's shown again if you remove the probe and add it back.";
 const LEVELS = ["off", "regular", "critical"];
 const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Hour", minute: "Minute", meat: "Food", ambient: "Air (smoker or oven)", fit: "Fit all", readings: "Fit readings", alarms: "Near alarms", fixed: "Fixed range", clock: "Clock time", elapsed: "Time since start", above: "Above the probes", beside: "Beside the probes" };
 const NS = "http://www.w3.org/2000/svg";
@@ -162,7 +163,10 @@ dialog[open] { display: flex; flex-direction: column; }
 .switch[aria-checked="true"] { background: var(--primary-color); }
 .switch[aria-checked="true"]::after { left: 23px; }
 .small { width: min(420px, 100vw - 32px); }
-.plain .info { display: none; }
+.plain .info, .bare .info { display: none; }
+.set.bare { gap: 10px; min-height: 44px; }
+.small h5 { margin: 12px 0 0; font-size: 14px; }
+.small h5 + p { font-size: 14px; color: var(--secondary-text-color); }
 .small .sheet { padding-top: 12px; }
 .small p { margin: 0 0 8px; }
 .small h4 { margin: 0; font-size: 14px; }
@@ -261,6 +265,7 @@ dialog[open] { display: flex; flex-direction: column; }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
 @container (min-width: 900px) { .beside { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; } .beside .side { order: -1; } .beside .probes { grid-template-columns: minmax(0, 1fr); } .beside .charts { grid-template-columns: minmax(0, 1fr); } .beside .plot { height: 260px; } }
+@container (min-width: 900px) { @media (min-height: 800px) { .beside .charts { position: sticky; top: calc(var(--header-height, 56px) + 16px); align-self: start; } } } /* stays in view beside many probes */
 .side { display: grid; gap: 4px; align-content: start; }
 [hidden] { display: none !important; }
 `;
@@ -415,7 +420,7 @@ class CookManagerCard extends HTMLElement {
     const charts = ["meat", "ambient"].filter((r) => probes.some((p) => p.role === r)).map((role) => {
       const c = this._charts[role] = { probes: probes.filter((p) => p.role === role), note: el("span", { className: "at" }), plot: el("div", { className: "plot" }) };
       const name = role === "meat" ? "Food" : "Ambient", bad = el("div", { className: "bad", hidden: true });
-      const settings = this._chartDialog(role, name);
+      const settings = this._chartDialog(role, name, c.probes);
       // In the first chart's heading only, but it sets the time shown in both
       c.time = this._quick("clock-outline", "Time shown in the charts", [["cook", "This cook"], ...WINDOWS], (value) => {
         const active = this._on(hub.cook_active), picked = value === "cook" ? value : Number(value);
@@ -684,7 +689,7 @@ class CookManagerCard extends HTMLElement {
   /* Near alarms needs a low and a high one, which only ambient probes have. */
   _ranges(role) { return ["fit", "readings", ...(role === "ambient" ? ["alarms"] : []), "fixed"]; }
   _chartSetting(role, key) { return this._setting(`${role}_chart_${key}`); }
-  _chartDialog(role, name) {
+  _chartDialog(role, name, probes) {
     const only = { margin: "alarms", low: "fixed", high: "fixed" };
     const rows = Object.keys(CHART_TEXT).map((key) => this._row(CHART_TEXT[key], () => {
       if (only[key] && this._chartSetting(role, "range") !== only[key]) return null;
@@ -693,7 +698,16 @@ class CookManagerCard extends HTMLElement {
     }, (v, bad) => this._change({ [`${role}_chart_${key}`]: v }, bad)));
     const shared = Object.keys(CHARTS_TEXT).map((key) => this._row(CHARTS_TEXT[key],
       () => (key === "chart_line_every" && !this._setting("chart_lines") ? null : this._settings?.settings[key]), (v, bad) => this._change({ [key]: v }, bad)));
-    return this._dialog(`${name} chart`, "small", el("h4", {}, "This chart"), ...rows, el("h4", {}, "Both charts"), ...shared);
+    const shown = probes.map((p) => {
+      const node = this._row([p.name], () => {
+        const value = this._on(p.in_use) ? this._settings?.probes[p.id]?.charted : null;
+        return value == null ? null : { what: "switch", value };
+      }, (v, bad) => this._save(this._hass.callWS({ type: "cook_manager/probe/change", device_id: p.id, charted: v }), bad));
+      node.classList.add("bare");
+      node.prepend(dot(p.color));
+      return node;
+    });
+    return this._dialog(`${name} chart`, "small", el("h4", {}, "This chart"), ...rows, el("h5", {}, "Probes shown"), el("p", {}, CHARTED_HELP), ...shown, el("h4", {}, "Both charts"), ...shared);
   }
   _dialog(title, className, ...kids) {
     const dialog = el("dialog", { className, ariaLabel: title },
@@ -1113,7 +1127,8 @@ class CookManagerCard extends HTMLElement {
     if (!W || !H) return;
     const from = this._from(), to = Date.now();
     const L = 36, R = 8, T = 8, B = 22;
-    const lines = c.probes.filter((p) => this._on(p.in_use)).map((p) => ({
+    const used = c.probes.filter((p) => this._on(p.in_use)), seen = used.filter((p) => this._settings?.probes[p.id]?.charted !== false);
+    const lines = seen.map((p) => ({
       p,
       points: (this._history[p.temperature] ?? []).filter(([t]) => t >= from),
       // A smoker's warning zone runs from its start to the limit. Food has none
@@ -1126,7 +1141,7 @@ class CookManagerCard extends HTMLElement {
     c.plot.replaceChildren(root);
     if (!values.length) {
       setText(c.note, "");
-      root.append(svg("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, "No readings in this time"));
+      root.append(svg("text", { x: W / 2, y: H / 2, "text-anchor": "middle" }, seen.length || !used.length ? "No readings in this time" : "Every probe is hidden in this chart"));
       return;
     }
     let lo = Math.min(...values, ...targets) - 5, hi = Math.max(...values.map((v) => v + 5), ...targets.map((v) => v + 15));
