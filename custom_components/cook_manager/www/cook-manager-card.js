@@ -729,7 +729,7 @@ class CookManagerCard extends HTMLElement {
       const start = Math.round(z.side === "high" ? target - zone : target + zone);
       setText(z.size, `${Math.round(zone)}°`);
       z.button.ariaLabel = `${z.name} warning zone, starts at ${start}°`;
-      setText(z.text, zone ? `The alert is immediate at ${Math.round(target)}°. The warning zone starts ${Math.round(zone)}° before that, at ${start}°. It waits before alerting, so opening the door or lid for a moment doesn't set off an alarm unless the temperature reaches the limit.` : `There is no warning zone, so the only alert is at ${start}°.`);
+      setText(z.text, zone ? `The alert is immediate at ${Math.round(target)}°. The warning zone starts ${Math.round(zone)}° before that, at ${start}°.${num(this._state(z.p[`${z.side}_delay`])) ? " The wait in the zone prevents an immediate alarm when you open the door, for example." : ""}` : `There is no warning zone, so the only alert is at ${start}°.`);
       z.drawing.replaceChildren(...this._zones(z.p, z.side));
     }
   }
