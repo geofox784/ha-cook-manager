@@ -1,6 +1,9 @@
 /* Cook Manager card. No dependencies, no build step. One layout that adapts to its own width. */
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
-const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--primary-text-color)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
+const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "#111111", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
+/* Black gets a thin outline in the theme's text color, so that it shows on a dark card too. */
+const EDGE = "var(--primary-text-color)";
+const dark = (color) => color === COLORS.black;
 const STORE = "cook-manager-card-window";
 const COOK_STORE = "cook-manager-card-cook-window";
 /* The dropout modes, for the info window: how often a probe reports at a steady temperature, how
@@ -78,6 +81,7 @@ const svg = (tag, attrs, text) => {
   return node;
 };
 const icon = (name) => el("ha-icon", { icon: `mdi:${name}` });
+const dot = (color) => el("span", { className: dark(color) ? "dot edge" : "dot", style: `background:${color}` });
 const num = (state) => {
   const v = state ? parseFloat(state.state) : NaN;
   return Number.isFinite(v) ? v : null;
@@ -173,7 +177,8 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 4px 4px 12px; display: grid; align-content: start; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
 .top { display: flex; align-items: center; min-width: 0; }
-.dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+.dot { width: 18px; height: 18px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.edge { border: 1.5px solid var(--primary-text-color); }
 .read { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 10px; text-align: left; }
 .who { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -398,7 +403,6 @@ class CookManagerCard extends HTMLElement {
   }
 
   _buildProbe(p) {
-    const dot = () => el("span", { className: "dot", style: `background:${p.color}` });
     const t = this._ui.probes[p.id] = {};
     const alarm = (sw, target, triggered, label, preset) => {
       const text = el("small");
@@ -423,12 +427,12 @@ class CookManagerCard extends HTMLElement {
     const food = p.role === "meat";
     t.tile = el("div", { className: "probe" },
       el("div", { className: "top" },
-        el("button", { className: "read", onclick: () => this._info(p.temperature) }, dot(),
+        el("button", { className: "read", onclick: () => this._info(p.temperature) }, dot(p.color),
           el("span", { className: "who" }, el("span", { className: "name", textContent: p.name }), t.status), t.temp),
         t.off), t.hint,
       alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`, true) : null),
       !food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm") : null);
-    t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(), p.name);
+    t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(p.color), p.name);
     this._ui.idle.append(t.chip);
     return t.tile;
   }
@@ -466,7 +470,7 @@ class CookManagerCard extends HTMLElement {
   _buildSettings(probes) {
     const ui = this._ui;
     const ambient = probes.filter((p) => p.role === "ambient");
-    const heading = (p) => el("h4", {}, el("span", { className: "dot", style: `background:${p.color}` }), p.name);
+    const heading = (p) => el("h4", {}, dot(p.color), p.name);
     const all = (...keys) => keys.map((k) => this._settingRow(k));
     const section = (title, image, ...kids) => el("details", { name: "cook-manager-settings", "data-title": title }, el("summary", {}, icon(image), title), el("div", { className: "group" }, ...kids));
     const phones = this._ids.phones.map((id) => this._entityRow(id, [null, "Automations can turn this on and off too. To take a phone off this list, use Configure, in Settings, Devices & services."]));
@@ -891,10 +895,14 @@ class CookManagerCard extends HTMLElement {
     const dashes = lines.flatMap(({ p, targets: own }) => own.map((v) => ({ color: p.color, at: y(v) }))).sort((a, b) => a.at - b.at);
     while (dashes.length) {
       const same = dashes.splice(0, dashes.findIndex((d) => d.at - dashes[0].at > 1.5) >>> 0);
-      same.forEach((d, i) => inside.append(svg("line", {
-        x1: L, x2: W - R, y1: same[0].at, y2: same[0].at, style: `stroke:${d.color}`, "stroke-width": 1.5,
-        "stroke-dasharray": `6 ${same.length * 11 - 6}`, "stroke-dashoffset": -11 * i,
-      })));
+      same.forEach((d, i) => {
+        const line = (color, width, long) => inside.append(svg("line", {
+          x1: L, x2: W - R, y1: same[0].at, y2: same[0].at, style: `stroke:${color}`, "stroke-width": width,
+          "stroke-dasharray": `${long} ${same.length * 11 - long}`, "stroke-dashoffset": (long - 6) / 2 - 11 * i,
+        }));
+        if (dark(d.color)) line(EDGE, 3.5, 8);
+        line(d.color, 1.5, 6);
+      });
     }
     for (const { p, points } of lines) {
       let d = "", px = -9, pt = 0;
@@ -904,7 +912,9 @@ class CookManagerCard extends HTMLElement {
         d += `${gap ? "M" : "L"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
         px = x(t); pt = t;
       });
-      if (d) inside.append(svg("path", { d, fill: "none", style: `stroke:${p.color}`, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      const line = (color, width) => inside.append(svg("path", { d, fill: "none", style: `stroke:${color}`, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      if (d && dark(p.color)) line(EDGE, 4.5);
+      if (d) line(p.color, 2.5);
     }
     let note = "";
     if (c.hover != null && c.hover >= L && c.hover <= W - R) {
@@ -915,7 +925,7 @@ class CookManagerCard extends HTMLElement {
         const near = points.reduce((best, q) => (!best || Math.abs(q[0] - at) < Math.abs(best[0] - at) ? q : best), null);
         if (!near) continue;
         parts.push(`${p.name} ${near[1].toFixed(0)}°`);
-        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color}` }));
+        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color};stroke:${dark(p.color) ? EDGE : "none"}` }));
       }
       note = [clock(at), ...parts].join("  ·  ");
     }
