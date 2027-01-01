@@ -57,7 +57,7 @@ dark theme.
 
 The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
 integration, so they apply on all devices and when no dashboard is open. It also switches
-a probe between food and air, changes its color, puts the charts beside the probes on wide
+a probe between food and air, changes its color, moves the charts above the probes on wide
 screens, and adds phones. *Configure* has the rest of the
 setup: the gateway, the polling interval and removing phones.
 

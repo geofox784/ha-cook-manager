@@ -39,7 +39,7 @@ const TEXT = {
   fine_steps: ["1° steps for − and +", "One tap of the − or + beside a target goes to the next multiple of 5°. Turn this on to change targets by 1° instead. You can type any target either way."],
   max_target: ["Highest target", "The most you can enter as a target. Raise it for a pizza oven."],
   whole_degrees: ["Whole degrees", "Shows 201° instead of 201.3°. A food probe shows its target only once it has really reached it, so 202.9° is still 202°."],
-  layout: ["Charts on a wide screen", "Above the probes, or to the right of them with the probes stacked on the left. Phones always have the charts above."],
+  layout: ["Charts on a wide screen", "To the right of the probes, which are then stacked on the left, or above them. Phones always have the charts above."],
   warning_zone: ["Warning zone", "Also alerts when the smoker stays close to a limit for a few minutes. If this is off, a smoker alarm only triggers at its limit."],
 };
 /* The same settings for each chart, behind its own cog. */

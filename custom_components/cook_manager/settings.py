@@ -142,7 +142,7 @@ class Settings:
     rate_per: Per = _setting(Per.MINUTE, What.CHOICE, choices=Per)
     fine_steps: bool = _setting(False, What.SWITCH)
     whole_degrees: bool = _setting(False, What.SWITCH)
-    layout: Layout = _setting(Layout.ABOVE, What.CHOICE, choices=Layout)
+    layout: Layout = _setting(Layout.BESIDE, What.CHOICE, choices=Layout)
     max_target: float = _setting(600.0, What.TEMPERATURE, 200, 1200)
     meat_chart_range: Range = _range()
     meat_chart_margin: float = _margin()
