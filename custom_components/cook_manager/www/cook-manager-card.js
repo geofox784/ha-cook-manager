@@ -102,7 +102,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .sub .link { margin: -10px 0 -10px -8px; }
 .sub span { margin-right: 8px; }
 .edit { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
-.edit input, .drop select, .drop input, .set select, .set input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
+.edit input, .range select, .drop select, .drop input, .set select, .set input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
 .gear { min-width: 44px; min-height: 44px; border-radius: 10px; color: var(--secondary-text-color); }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 4px 14px; border: 1px solid var(--error-color); border-radius: 12px; font-size: 14px; min-height: 44px; }
 .presets { height: 44px; margin: -6px 0; width: 104px; border: 0; border-radius: 10px; background: none; color: var(--primary-color); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; justify-self: end; }
@@ -175,10 +175,8 @@ dialog[open] { display: flex; flex-direction: column; }
 .idle, .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
 .idle { grid-column: 1 / -1; }
 .chip { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 22px; color: var(--primary-text-color); }
-.windows { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
-.windows::-webkit-scrollbar { display: none; }
-.windows button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--secondary-background-color); font-size: 14px; }
-.windows button[aria-pressed="true"] { background: var(--primary-color); color: var(--text-primary-color, #fff); font-weight: 600; }
+.range { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--secondary-text-color); }
+.range select { min-width: 130px; }
 .charts { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .chart h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; display: flex; gap: 12px; justify-content: space-between; }
 .chart h3 span { font-weight: 400; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; text-align: right; }
@@ -339,16 +337,16 @@ class CookManagerCard extends HTMLElement {
     ui.note = el("div", { className: "note", hidden: true }, ui.noteText, ui.noteOpen);
     ui.idle = el("div", { className: "idle" }, "Not in use:");
     const tiles = probes.map((p) => this._buildProbe(p));
-    ui.windows = {};
-    const windows = el("div", { className: "windows", role: "group", ariaLabel: "Time shown" },
-      ...[["cook", "This cook"], ...WINDOWS].map(([value, label]) => ui.windows[value] = el("button", {
-        textContent: label,
-        onclick: () => {
-          if (this._on(hub.cook_active)) save(COOK_STORE, this._cookChoice = { cook: this._cook(), value });
-          else save(STORE, this._minutes = value);
-          this._load(); this._update();
-        },
-      })));
+    ui.range = el("select", {
+      ariaLabel: "Time shown in the charts",
+      onchange: () => {
+        const value = ui.range.value === "cook" ? "cook" : Number(ui.range.value);
+        if (this._on(hub.cook_active)) save(COOK_STORE, this._cookChoice = { cook: this._cook(), value });
+        else save(STORE, this._minutes = value);
+        this._load(); this._update();
+      },
+    }, ...[["cook", "This cook"], ...WINDOWS].map(([value, label]) => el("option", { value, textContent: label })));
+    const range = el("label", { className: "range" }, "Show", ui.range);
     this._charts = {};
     const charts = ["meat", "ambient"].filter((r) => probes.some((p) => p.role === r)).map((role) => {
       const c = this._charts[role] = { probes: probes.filter((p) => p.role === role), note: el("span"), plot: el("div", { className: "plot" }) };
@@ -368,7 +366,7 @@ class CookManagerCard extends HTMLElement {
       el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.gear, ui.edit), ui.note,
       el("div", { className: "body" },
         el("div", { className: "probes" }, ...tiles, ui.idle),
-        el("div", { className: "charts" }, windows, ...charts)),
+        el("div", { className: "charts" }, range, ...charts)),
       foot), this._buildSettings(probes));
     if (open) ui.dialog.showModal();
     this._update();
@@ -653,7 +651,7 @@ class CookManagerCard extends HTMLElement {
     if (!active && this._sure) { clearTimeout(this._sure); this._sure = null; }
     setText(ui.main, !active ? "Start cook" : this._sure ? "Tap again to end" : "End cook");
     ui.main.classList.toggle("end", active); ui.main.classList.toggle("sure", !!this._sure);
-    for (const [w, b] of Object.entries(ui.windows)) b.ariaPressed = String(w === String(this._range()));
+    ui.range.value = String(this._range());
     const critical = this._on(hub.critical_alerts);
     const muted = ["alert_meat", "alert_ambient"].some((k) => this._setting(k) === "off");
     ui.critical.ariaPressed = String(critical);

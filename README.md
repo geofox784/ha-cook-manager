@@ -40,7 +40,8 @@ cards:
   - type: custom:cook-manager-card
 ```
 
-The time buttons are remembered separately on each device.
+The chart starts on *This cook* during a cook. Another time picked from the list above it is
+remembered separately on each device.
 
 The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
 integration, so they apply on all devices and when no dashboard is open. *Configure* only has the
