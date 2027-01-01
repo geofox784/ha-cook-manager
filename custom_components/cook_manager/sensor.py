@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_COLOR, CONF_ROLE, CONF_TEMPERATURE, CONF_TEST
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry
-from .test_probes import TestReading
+from .test_probes import TestBattery, TestReading
 
 
 async def async_setup_entry(
@@ -30,7 +30,7 @@ async def async_setup_entry(
         if sub.data.get(CONF_TEST):
             reading = TestReading(manager, probe_id, "test_reading")
             reading.entity_id = sub.data[CONF_TEMPERATURE]
-            sensors.append(reading)
+            sensors += [reading, TestBattery(manager, probe_id, "test_battery")]
         async_add_entities(sensors, config_subentry_id=probe_id)
 
 

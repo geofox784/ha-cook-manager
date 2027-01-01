@@ -59,6 +59,7 @@ const NEEDS = {
   end_silent: ["auto_end"], silent_end: ["auto_end", "end_silent"], end_outage: ["auto_end"], outage_end: ["auto_end", "end_outage"],
   end_no_alarm: ["auto_end"], no_alarm_end: ["auto_end", "end_no_alarm"], rate_per: ["show_rate"],
 };
+const LOW_BATTERY = 20; // percent, shown in red from here
 const OUTAGE = 900000; // a longer time between two readings isn't drawn across
 /* Each chart has its own of these, behind its cog. */
 const CHART_TEXT = {
@@ -234,6 +235,10 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe .bad { grid-column: 1 / -1; color: var(--error-color); font-size: 14px; }
 .left { min-width: 0; display: flex; flex-direction: column; align-items: start; }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
+.mark { flex: none; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.battery { display: grid; justify-items: center; color: var(--secondary-text-color); font-size: 11px; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; --mdc-icon-size: 22px; }
+.battery.low { color: var(--error-color); font-weight: 600; }
+.old .battery { opacity: .6; }
 .who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -265,7 +270,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .chead { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; }
 .chead h3 { margin: 0 auto 0 0; font-size: 14px; font-weight: 600; }
 .chead .at { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
-.at span { display: flex; align-items: center; gap: 5px; }
+.at span { display: flex; align-items: center; gap: 9px; }
 .at .dot { width: 10px; height: 10px; }
 .chead .at:not(:empty) ~ * { display: none; }
 .quick { position: relative; min-width: 0; height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 4px; border-radius: 10px; color: var(--secondary-text-color); --mdc-icon-size: 18px; }
@@ -287,7 +292,8 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot > span { margin-right: 4px; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { margin-left: -24px; font-size: 26px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { font-size: 26px; } .mark { width: 18px; } }
+@container (max-width: 339px) { .battery { display: none; } .temp { margin-left: -24px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
 @container (min-width: 900px) { .beside { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; } .beside .side { order: -1; } .beside .probes { grid-template-columns: minmax(0, 1fr); } .beside .charts { grid-template-columns: minmax(0, 1fr); } .beside .plot { height: 260px; } .beside .alone .plot { height: 572px; } /* as tall as two */ .swap { display: block; } }
@@ -518,6 +524,8 @@ class CookManagerCard extends HTMLElement {
         el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`, t.bad))];
     };
     t.temp = el("span", { className: "temp" });
+    t.charge = el("span");
+    t.battery = el("button", { className: "battery", hidden: true, onclick: () => this._info(this._settings.probes[p.id].battery) }, el("ha-icon"), t.charge);
     t.arrow = icon("arrow-right"); t.rate = el("span");
     t.status = el("span", { className: "rate" }, t.arrow, t.rate);
     t.looks = el("span");
@@ -534,7 +542,7 @@ class CookManagerCard extends HTMLElement {
     const food = p.role === "meat";
     const info = () => this._info(p.temperature);
     t.tile = el("div", { className: "probe" },
-      el("div", { className: "left" }, el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
+      el("div", { className: "left" }, el("div", { className: "read" }, el("div", { className: "mark" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)), t.battery),
         el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp))), food ? null : this._smokerPicker(p)),
       el("div", {},
         ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
@@ -1097,6 +1105,15 @@ class CookManagerCard extends HTMLElement {
       setText(t.temp, none ? "----" : `${whole ? round : shown.toFixed(1)}°`);
       setText(t.brief, none ? "--" : `${round}°`);
       t.tile.classList.toggle("old", !fresh);
+      const charge = num(this._state(this._settings?.probes[p.id]?.battery));
+      t.battery.hidden = charge == null;
+      if (charge != null) {
+        const tens = Math.round(charge / 10) * 10;
+        t.battery.firstChild.setAttribute("icon", `mdi:battery${tens >= 100 ? "" : tens < 10 ? "-outline" : `-${tens}`}`);
+        t.battery.classList.toggle("low", charge <= LOW_BATTERY);
+        setText(t.charge, `${Math.round(charge)}%`);
+        t.battery.title = t.battery.ariaLabel = `Battery of ${p.name}: ${Math.round(charge)}%${fresh ? "" : " when last seen"}`;
+      }
       const rate = num(this._state(p.rate_of_rise));
       const perMinute = this._setting("rate_per") === "minute";
       const hourly = this._state(p.rate_of_rise)?.attributes.unit_of_measurement ?? "";

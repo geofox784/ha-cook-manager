@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, UnitOfTemperature
 from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
@@ -304,6 +305,7 @@ class Manager:
                     "color": self.subentries[i].data[CONF_COLOR],
                     "first_name": self.first_name(i),
                     "charted": self.engine.probes[i].charted,
+                    "battery": self._battery(self.subentries[i].data[CONF_TEMPERATURE]),
                     "limit": setting_rules.to_shown(
                         What.TEMPERATURE, self.engine.probes[i].limit, self.celsius
                     ),
@@ -452,6 +454,18 @@ class Manager:
         """Return how often the device behind an entity reports, or 0 if unknown."""
         other = self._sibling(entity_id, "-transmit-interval")
         return (_number(self.hass.states.get(other)) or 0) if other else 0
+
+    def _battery(self, entity_id: str) -> str | None:
+        """Return the battery level sensor of the device behind an entity, of any brand."""
+        registry = er.async_get(self.hass)
+        entity = registry.async_get(entity_id)
+        if entity is None or entity.device_id is None:
+            return None
+        return next((
+            other.entity_id for other in er.async_entries_for_device(registry, entity.device_id)
+            if other.domain == "sensor"
+            and SensorDeviceClass.BATTERY in (other.device_class, other.original_device_class)
+        ), None)
 
     def _sibling(self, entity_id: str, suffix: str) -> str | None:
         """Return another ThermoWorks entity of the same device, by the end of its unique id."""

@@ -11,7 +11,7 @@ from types import MappingProxyType
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
@@ -28,14 +28,15 @@ from .engine import Role
 from .entity import ProbeEntity
 
 EVERY = timedelta(seconds=15)
-# Name, role, and the lowest and highest reading in °F with the minutes from one to the other.
+# Name, role, the lowest and highest reading in °F with the minutes from one to the other, and
+# the battery level.
 # They all stay above the temperature at which a probe starts a cook
 PROBES = (
-    ("Test brisket", Role.MEAT, 150, 205, 180),
-    ("Test pork butt", Role.MEAT, 130, 200, 150),
-    ("Test ribs", Role.MEAT, 120, 198, 90),
-    ("Test chicken", Role.MEAT, 110, 175, 45),
-    ("Test smoker", Role.AMBIENT, 235, 265, 20),
+    ("Test brisket", Role.MEAT, 150, 205, 180, 100),
+    ("Test pork butt", Role.MEAT, 130, 200, 150, 60),
+    ("Test ribs", Role.MEAT, 120, 198, 90, 35),
+    ("Test chicken", Role.MEAT, 110, 175, 45, 20),
+    ("Test smoker", Role.AMBIENT, 235, 265, 20, 5),
 )
 
 
@@ -86,6 +87,20 @@ class TestReading(ProbeEntity, SensorEntity):
     def native_value(self) -> float:
         """Return the reading."""
         number = self.manager.subentries[self.probe_id].data[CONF_TEST]
-        _, _, low, high, minutes = PROBES[number - 1]
+        _, _, low, high, minutes, _ = PROBES[number - 1]
         part = sin(pi * self.manager.now() / (minutes * 60)) / 2 + 0.5
         return round(low + (high - low) * part, 1)
+
+
+class TestBattery(ProbeEntity, SensorEntity):
+    """The battery level of a made-up probe, which stays the same."""
+
+    __test__ = False
+
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_native_unit_of_measurement = PERCENTAGE
+
+    @property
+    def native_value(self) -> int:
+        """Return the level."""
+        return PROBES[self.manager.subentries[self.probe_id].data[CONF_TEST] - 1][-1]

@@ -255,6 +255,9 @@
       },
       "test_reading": {
         "name": "Test reading"
+      },
+      "test_battery": {
+        "name": "Test battery"
       }
     },
     "switch": {

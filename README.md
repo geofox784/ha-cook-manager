@@ -54,6 +54,9 @@ that time. Times when a probe wasn't reporting are left empty.
 There is no limit on the number of probes, of either kind. There are eight colors, so from the ninth
 probe on, some start with the same one.
 
+To the left of each temperature is the battery level of the probe's device, if Home Assistant has one.
+It's red from 20% down. A probe that is wired to a gateway shows the gateway's battery.
+
 The cog above the probes has everything about them: names, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
 it too. Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for

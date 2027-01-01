@@ -893,6 +893,10 @@ async def test_test_probes_come_and_go(kitchen, card):
     await k.run(1)
     assert len(k.entry.subentries) == 7
     assert k.state("binary_sensor.test_smoker_connected") == "on"
+    described = k.entry.runtime_data.describe_settings()["probes"].values()
+    batteries = [p["battery"] for p in described]
+    assert batteries.count(None) == 2  # the sources of Red and Pit have no device
+    assert sorted(int(k.state(b)) for b in batteries if b) == [5, 20, 35, 60, 100]
     assert 149 < float(k.state("sensor.cook_manager_test_probe_1")) < 206
     assert k.state(ACTIVE) == "off" and k.titles == []
     tests = [i for i, s in k.entry.subentries.items() if s.data.get("test")]
