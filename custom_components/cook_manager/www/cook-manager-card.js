@@ -78,8 +78,8 @@ const svg = (tag, attrs, text) => {
   return node;
 };
 const icon = (name) => el("ha-icon", { icon: `mdi:${name}` });
-/* Black gets a thin outline in the theme's text color, so that it shows on a dark card too. */
-const EDGE = "var(--primary-text-color)";
+/* Black gets a thin outline in dark mode, where it can't be seen otherwise. */
+const EDGE = "var(--cook-manager-edge)";
 const dark = (color) => color === COLORS.black;
 const dot = (color) => el("span", { className: dark(color) ? "dot edge" : "dot", style: `background:${color}` });
 const num = (state) => {
@@ -185,7 +185,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe .hint { grid-column: 1 / -1; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
 .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; box-sizing: border-box; }
-.edge { border: 1.5px solid var(--primary-text-color); }
+.edge { border: 1.5px solid var(--cook-manager-edge); }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
 .who { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -286,6 +286,7 @@ class CookManagerCard extends HTMLElement {
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
+    this.style.setProperty("--cook-manager-edge", hass.themes?.darkMode ? "var(--primary-text-color)" : "transparent");
     if (hass.connected === false) this._unfollow(); else this._follow();
     if (!old || old.entities !== hass.entities || old.devices !== hass.devices || !this._ids || this._moved()) this._discover();
     if (old && !Object.values(this._ids.all).some((id) => old.states[id] !== hass.states[id])) return;
