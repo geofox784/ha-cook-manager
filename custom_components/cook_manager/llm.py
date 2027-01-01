@@ -295,6 +295,15 @@ class SetAlarmTool(_CookTool):
         if "temperature" in data:
             target = from_shown(What.TEMPERATURE, data["temperature"], manager.celsius)
         change = manager.engine.set_high if side == "high" else manager.engine.set_low
+        probes = [manager.engine.probes[i] for i in probe_ids]
+        if crossed := [
+            access.names[p.id] for p in probes
+            if manager.engine.crosses(p, getattr(p, side), armed, target)
+        ]:
+            raise HomeAssistantError(
+                "Nothing was changed. The high alarm has to be above the low alarm, which it "
+                f"wouldn't be for {', '.join(crossed)}"
+            )
         for probe_id in probe_ids:
             manager.apply(change(probe_id, manager.now(), armed, target))
         return ToolResult(data=_status(access))

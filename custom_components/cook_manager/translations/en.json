@@ -249,6 +249,12 @@
       },
       "rate_of_rise": {
         "name": "Rate of rise"
+      },
+      "rate_of_rise_minute": {
+        "name": "Rate of rise per minute"
+      },
+      "test_reading": {
+        "name": "Test reading"
       }
     },
     "switch": {
@@ -308,6 +314,12 @@
     },
     "start_time_future": {
       "message": "A cook can't start in the future."
+    },
+    "high_below_low": {
+      "message": "The high alarm has to be above the low alarm, which is at {other}. Lower or disarm that one first."
+    },
+    "low_above_high": {
+      "message": "The low alarm has to be below the high alarm, which is at {other}. Raise or disarm that one first."
     }
   }
 }

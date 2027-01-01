@@ -78,6 +78,9 @@
       },
       "rate_of_rise": {
         "default": "mdi:chart-line-variant"
+      },
+      "rate_of_rise_minute": {
+        "default": "mdi:chart-line-variant"
       }
     },
     "switch": {

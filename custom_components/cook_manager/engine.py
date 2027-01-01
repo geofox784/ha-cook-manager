@@ -470,7 +470,9 @@ class Engine:
         p.episode += 1
         if p.role is Role.MEAT and not p.high.armed:
             return [Notify(Kind.HOT_NO_ALARM, p.id, p.value)] if p.notify else []
-        return self._auto_start(now)
+        settings = self.settings
+        starts = settings.start_meat_hot if p.role is Role.MEAT else settings.start_ambient_hot
+        return self._auto_start(now) if starts else []
 
     def zone(self, alarm: Alarm) -> float:
         """Return how far before an alarm's target its warning zone starts, if it has one."""
@@ -620,10 +622,11 @@ class Engine:
         heard = [self.awake, self.since, *(p.seen for p in used if p.seen is not None)]
         if self.gateway_last is not None:
             heard.append(self.gateway_last)
-        if now - max(heard) >= settings.outage_end:
+        # With a gateway this is about the gateway, but a probe that still reports keeps the cook
+        if settings.end_outage and now - max(heard) >= settings.outage_end:
             return EndReason.OUTAGE
 
-        if self.alarm_used and not self._any_alarm():
+        if settings.end_no_alarm and self.alarm_used and not self._any_alarm():
             if self.alarms_off_since is None:
                 self.alarms_off_since = now
             elif now - self.alarms_off_since >= settings.no_alarm_end:
@@ -640,10 +643,13 @@ class Engine:
             return None  # an outage proves nothing, and cold meat hasn't cooked yet
         put_away = False
         for p in deciding:
-            if self._silent_for(p, now) >= settings.silent_end and self.silent(p, now):
+            if (
+                settings.end_silent and self.silent(p, now)
+                and self._silent_for(p, now) >= settings.silent_end
+            ):
                 put_away = True
             elif not (
-                p.fresh(now) and p.cold_since is not None
+                settings.end_cold and p.fresh(now) and p.cold_since is not None
                 and now - p.cold_since >= settings.cold_for
             ):
                 return None
@@ -758,8 +764,12 @@ class Engine:
         self, probe_id: str, now: float,
         armed: bool | None = None, target: float | None = None,
     ) -> list[Notify]:
-        """Change a high alarm. Arming one starts a cook."""
+        """Change a high alarm. Arming one starts a cook.
+
+        Raises ValueError if that would put it at or below an armed low alarm.
+        """
         p = self.probes[probe_id]
+        self._refuse_crossed(p, p.high, armed, target)
         return self._change(p, p.high, now, armed, target) + self._armed(p, armed, now)
 
     def set_low(
@@ -768,16 +778,40 @@ class Engine:
     ) -> list[Notify]:
         """Change an ambient probe's low alarm. Arming it starts a cook too.
 
-        It waits until the probe has been above its warning zone.
+        It waits until the probe has been above its warning zone. Raises ValueError if it would
+        be at or above an armed high alarm.
         """
         p = self.probes[probe_id]
+        self._refuse_crossed(p, p.low, armed, target)
         return self._change(p, p.low, now, armed, target) + self._armed(p, armed, now)
+
+    @staticmethod
+    def crosses(
+        p: Probe, alarm: Alarm, armed: bool | None = None, target: float | None = None
+    ) -> bool:
+        """Return whether a change would leave an armed high alarm at or below the low one.
+
+        One of them would then always be triggered. A disarmed alarm isn't in the way.
+        """
+        if p.role is not Role.AMBIENT or not (alarm.armed if armed is None else armed):
+            return False
+        target = alarm.target if target is None else target
+        other = p.low if alarm is p.high else p.high
+        return other.armed and (
+            target <= other.target if alarm is p.high else target >= other.target
+        )
+
+    def _refuse_crossed(
+        self, p: Probe, alarm: Alarm, armed: bool | None, target: float | None
+    ) -> None:
+        if self.crosses(p, alarm, armed, target):
+            raise ValueError("crossed")
 
     def _armed(self, p: Probe, armed: bool | None, now: float) -> list[Notify]:
         if not armed or not p.in_use:
             return []
         self.alarm_used = True
-        return self._auto_start(now)
+        return self._auto_start(now) if self.settings.start_armed else []
 
     def _change(
         self, p: Probe, alarm: Alarm, now: float,

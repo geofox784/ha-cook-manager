@@ -54,7 +54,6 @@ MODE_NAMES = {Mode.RFX_1: "1°", Mode.RFX_1_5: "1.5°", Mode.RFX_3: "3°"}
 _REASONS = {
     EndReason.COLD: "All probes have cooled down.",
     EndReason.PUT_AWAY: "The probes have stopped reporting.",
-    EndReason.ALARMS_OFF: "All alarms were disarmed.",
     EndReason.BY_HAND: "You ended it from an alert.",
 }
 
@@ -237,9 +236,15 @@ class Notifications:
                 )
             case Kind.COOK_ENDED:
                 assert note.reason
-                reason = _REASONS.get(note.reason) or (
-                    f"Nothing has been heard for {_ago(engine.settings.outage_end)}."
-                )
+                if note.reason is EndReason.ALARMS_OFF:
+                    reason = "All alarms were disarmed."
+                    if wait := engine.settings.no_alarm_end / 60:
+                        minutes = "minute" if wait == 1 else "minutes"
+                        reason = f"All alarms have been disarmed for {wait:g} {minutes}."
+                else:
+                    reason = _REASONS.get(note.reason) or (
+                        f"Nothing has been heard for {_ago(engine.settings.outage_end)}."
+                    )
                 return (
                     "Cook ended",
                     f"{reason} " + (
