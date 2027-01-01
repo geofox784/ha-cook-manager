@@ -288,7 +288,12 @@ class Manager:
         chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
-            "presets": setting_rules.describe_presets(self.celsius),
+            "presets": {
+                "presets": setting_rules.describe_presets(setting_rules.PRESETS, self.celsius),
+                "smoker_presets": setting_rules.describe_presets(
+                    setting_rules.SMOKER_PRESETS, self.celsius
+                ),
+            },
             "colors": COLORS,
             "probes": {
                 d.id: {

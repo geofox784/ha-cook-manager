@@ -168,6 +168,10 @@ class Settings:
     presets: list[dict[str, Any]] = field(
         default_factory=list, metadata={"rule": Rule(What.PRESETS, 32, 1200)}
     )
+    smoker_presets: list[dict[str, Any]] = field(
+        default_factory=list, metadata={"rule": Rule(What.PRESETS, 32, 1200)}
+    )
+    smoker_margin: float = _setting(50.0, What.DIFFERENCE, 5, 200)  # from a preset to its alarms
 
     def level(self, name: str) -> Level:
         """Return how one kind of alert is sent."""
@@ -202,11 +206,19 @@ PRESETS: dict[str, tuple[tuple[str, float], ...]] = {
     ),
     "Fish": (("Fish", 145),),
 }
+# Smoker temperatures in °F. 225 to 250 for beef and pork and 275 to 350 for poultry are from
+# https://www.smokedbbqsource.com/smoking-times-temperatures
+SMOKER_PRESETS: dict[str, tuple[tuple[str, float], ...]] = {
+    "Smoker": (
+        ("Low and slow", 225), ("Brisket, ribs or pulled pork", 250), ("Hot and fast", 275),
+        ("Chicken or turkey", 325),
+    ),
+}
 
 
 def defaults(celsius: bool) -> Settings:
     """Return the settings of a new installation."""
-    return Settings(raise_by=5.4 if celsius else 5.0)  # 3 °C
+    return Settings(raise_by=5.4, smoker_margin=54.0) if celsius else Settings()  # 3 and 30 °C
 
 
 def to_shown(what: What, value: Any, celsius: bool) -> Any:
@@ -354,10 +366,12 @@ def describe(settings: Settings, celsius: bool) -> dict[str, dict[str, Any]]:
     return described
 
 
-def describe_presets(celsius: bool) -> list[dict[str, Any]]:
-    """Return the built-in presets for the card, in whole degrees."""
+def describe_presets(
+    presets: dict[str, tuple[tuple[str, float], ...]], celsius: bool
+) -> list[dict[str, Any]]:
+    """Return built-in presets for the card, in whole degrees."""
     return [
         {"group": group, "name": name,
          "temperature": round(to_shown(What.TEMPERATURE, float(target), celsius))}
-        for group, presets in PRESETS.items() for name, target in presets
+        for group, ones in presets.items() for name, target in ones
     ]

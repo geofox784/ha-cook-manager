@@ -40,6 +40,7 @@ const TEXT = {
   max_target: ["Highest target", "The most you can enter as a target. Raise it for a pizza oven."],
   whole_degrees: ["Whole degrees", "Shows 201° instead of 201.3°. A food probe shows its target only once it has really reached it, so 202.9° is still 202°."],
   layout: ["Charts on a wide screen", "To the right of the probes, which are then stacked on the left, or above them. Phones always have the charts above."],
+  smoker_margin: ["Alarms on each side, by", "A smoker preset sets the high alarm this far above its temperature and the low alarm this far below it. The warning zone is the last part before each alarm."],
   warning_zone: ["Warning zone", "Also alerts when the smoker stays close to a limit for a few minutes. If this is off, a smoker alarm only triggers at its limit."],
 };
 /* The same settings for each chart, behind its own cog. */
@@ -67,6 +68,7 @@ const PROBE_TEXT = {
 };
 const LEVELS_HELP = "Each alert can be turned off. Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
 const PRESETS_HELP = "Pick a preset beside a food probe's target to set it. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
+const SMOKER_HELP = "Pick one under the smoker's temperature to set and arm its high and low alarms around it. Your own come first in that list.";
 const LEVELS = ["off", "regular", "critical"];
 const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Per hour", minute: "Per minute", meat: "Food", ambient: "Air (smoker or oven)", fit: "Fit all", readings: "Fit readings", alarms: "Near alarms", fixed: "Fixed range", clock: "Clock time", elapsed: "Time since start", above: "Above the probes", beside: "Beside the probes" };
 const NS = "http://www.w3.org/2000/svg";
@@ -124,6 +126,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .zone { width: 44px; height: 44px; flex: none; box-sizing: border-box; border: solid transparent; border-width: 3px 0; border-radius: 12px; background: var(--secondary-background-color) padding-box; color: var(--secondary-text-color); font-size: 12px; line-height: 1.2; }
 .zone b { display: block; font-size: 14px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
 .pick select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.smoker { field-sizing: content; justify-self: start; max-width: 100%; box-sizing: border-box; height: 44px; margin-top: 8px; padding: 0 8px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
 .pick:focus-within { outline: 2px solid var(--primary-color); }
 .presets option, .presets optgroup { color: var(--primary-text-color); background: var(--card-background-color, #fff); }
 dialog { width: min(560px, 100vw); max-width: 100vw; max-height: min(860px, 100dvh); box-sizing: border-box; padding: 0; border: 0; border-radius: 16px; background: var(--card-background-color, #fff); color: var(--primary-text-color); }
@@ -197,7 +200,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe .bad { grid-column: 1 / -1; color: var(--error-color); font-size: 14px; }
 .rename { position: absolute; z-index: 2; top: 4px; left: 42px; right: 6px; height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--primary-color); border-radius: 10px; background: var(--card-background-color, #fff); font-size: 16px; font-weight: 600; -webkit-user-select: text; user-select: text; }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
-.who { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: left; text-decoration: underline dotted var(--secondary-text-color); text-underline-offset: 3px; }
 .more { text-align: left; }
@@ -240,7 +243,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .foot .pick { margin-left: 4px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .temp { margin-left: -24px; font-size: 26px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .temp { margin-left: -24px; font-size: 26px; } .smoker { margin-left: -24px; width: 90px; max-width: none; padding: 0 2px 0 6px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
 @container (min-width: 900px) { .beside { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; } .beside .probes { order: -1; grid-template-columns: minmax(0, 1fr); } .beside .charts { grid-template-columns: minmax(0, 1fr); } .beside .plot { height: 236px; } }
@@ -371,7 +374,7 @@ class CookManagerCard extends HTMLElement {
       this._ui = null;
       return;
     }
-    const ui = this._ui = { probes: {}, steppers: [], drops: [], rows: [], presets: [], zones: [], dialogs: [] };
+    const ui = this._ui = { probes: {}, steppers: [], drops: [], rows: [], presets: [], own: [], zones: [], dialogs: [] };
     ui.title = el("b"); ui.sub = el("span");
     ui.change = el("button", { className: "link", textContent: "Change", ariaLabel: "Change the start time", onclick: () => this._editStart(ui.edit.hidden) });
     ui.start = el("input", { type: "datetime-local", ariaLabel: "Start time" });
@@ -462,7 +465,7 @@ class CookManagerCard extends HTMLElement {
     t.name = el("button", { className: "name", title: "Rename", ariaLabel: `Rename ${p.name}`, textContent: p.name, onclick: () => this._rename(p, t) });
     t.tile = el("div", { className: "probe" },
       el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
-        el("div", { className: "who" }, t.name, el("button", { className: "more", onclick: info }, t.status, t.temp))),
+        el("div", { className: "who" }, t.name, el("button", { className: "more", onclick: info }, t.status, t.temp), food ? "" : this._smokerPicker(p))),
       el("div", {},
         ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
         ...(!food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : [])),
@@ -601,14 +604,6 @@ class CookManagerCard extends HTMLElement {
     const all = (...keys) => keys.map((k) => this._settingRow(k));
     const section = (title, image, ...kids) => el("details", { name: "cook-manager-settings", "data-title": title }, el("summary", {}, icon(image), title), el("div", { className: "group" }, ...kids));
     const phones = this._ids.phones.map((id) => this._entityRow(id, [null, "Automations can turn this on and off too. To take a phone off this list, use Configure, in Settings, Devices & services."]));
-    ui.own = el("div");
-    const name = el("input", { placeholder: "Name", ariaLabel: "Preset name", maxLength: 50 });
-    const temperature = el("input", { type: "number", inputMode: "decimal", step: "any", ariaLabel: "Preset temperature", placeholder: "Target" });
-    const bad = el("div", { className: "bad", hidden: true });
-    const add = async () => {
-      const one = { name: name.value.trim(), temperature: temperature.value === "" ? null : Number(temperature.value) };
-      if (await this._change({ presets: [...(this._setting("presets") ?? []), one] }, bad)) name.value = temperature.value = "";
-    };
     const more = el("select", { ariaLabel: "Add a phone", onchange: () => {
       const service = more.value;
       more.value = "";
@@ -630,8 +625,8 @@ class CookManagerCard extends HTMLElement {
         this._entityRow(p.notifications, PROBE_TEXT.notifications), this._probeRow(p, "limit_alert", LEVELS, "critical")])),
       ambient.length ? section("Smoker alarms", "grill", ...all("warning_zone"),
         ...ambient.flatMap((p) => [heading(p), ...["high_window", "high_delay", "low_window", "low_delay"].map((k) => this._zoneRow(p, k, () => this._zones(p, k.split("_")[0])))])) : "",
-      section("Food presets", "silverware-fork-knife", el("p", {}, PRESETS_HELP), ui.own,
-        el("div", { className: "set" }, el("div", { className: "value wide" }, name, temperature, el("button", { className: "link", textContent: "Add", onclick: add })), bad)),
+      section("Presets", "silverware-fork-knife", title("Food"), el("p", {}, PRESETS_HELP), ...this._ownPresets("presets", "Target"),
+        ...(ambient.length ? [title("Smoker"), el("p", {}, SMOKER_HELP), ...this._ownPresets("smoker_presets", "Temp"), ...all("smoker_margin")] : [])),
       section("Lost contact", "signal-off", ...all("gateway_after"), this._buildDrops(probes)),
       section("Cooks starting and ending", "clock-outline", ...all("auto_start", "meat_hot", "ambient_hot", "auto_end", "cold", "cold_for", "silent_end", "outage_end", "no_alarm_end")),
       section("Card", "view-dashboard-outline", ...all("rate_window", "rate_per", "whole_degrees", "fine_steps", "max_target", "layout"), el("p", {}, "Each chart has its own settings, behind the cog above it.")));
@@ -783,38 +778,66 @@ class CookManagerCard extends HTMLElement {
   /* A list of cuts. Picking one sets the target, which arms the alarm. */
   _presetPicker(id, label) {
     const node = el("select", { className: "presets", ariaLabel: label });
-    const whole = el("label", { className: "pick", title: "Presets" }, icon("silverware-fork-knife"), node);
+    return this._picker({ key: "presets", node, whole: el("label", { className: "pick", title: "Presets" }, icon("silverware-fork-knife"), node),
+      most: () => this._state(id)?.attributes.max, pick: (t) => this._call(id, "set_value", { value: t }) });
+  }
+  /* Smoker temperatures. Picking one sets and arms the alarms on both sides of it. */
+  _smokerPicker(p) {
+    const node = el("select", { className: "presets smoker", ariaLabel: `${p.name} preset` });
+    const margin = () => this._setting("smoker_margin") ?? 0;
+    return this._picker({ key: "smoker_presets", node, whole: node, margin, most: () => this._state(p.high_target)?.attributes.max - margin(),
+      pick: (t) => {
+        this._call(p.high_target, "set_value", { value: t + margin() });
+        if (p.low_target) this._call(p.low_target, "set_value", { value: Math.max(t - margin(), this._state(p.low_target)?.attributes.min ?? 0) });
+      } });
+  }
+  _picker(picker) {
+    const { node } = picker;
     node.addEventListener("change", () => {
-      if (node.value !== "") this._call(id, "set_value", { value: Number(node.value) });
+      if (node.value !== "") picker.pick(Number(node.value));
       node.value = "";
     });
-    this._ui.presets.push({ id, node, whole });
-    return whole;
+    this._ui.presets.push(picker);
+    return picker.whole;
   }
   _updatePresets() {
-    const ui = this._ui, own = this._setting("presets") ?? [];
-    for (const picker of ui.presets) {
-      const most = this._state(picker.id)?.attributes.max ?? Infinity;
+    for (const picker of this._ui.presets) {
+      const most = picker.most() || Infinity, sides = picker.margin ? `, alarms ${picker.margin()}° either side` : "";
       const groups = {};
-      for (const p of [...own.map((o) => ({ ...o, group: "Yours" })), ...(this._settings?.presets ?? [])]) {
-        if (p.temperature <= most) (groups[p.group] ??= []).push(p);
+      for (const p of [...(this._setting(picker.key) ?? []).map((o) => ({ ...o, group: "Yours" })), ...(this._settings?.presets[picker.key] ?? [])]) {
+        if (p.temperature <= most) (groups[p.group + sides] ??= []).push(p);
       }
-      const key = JSON.stringify(groups);
-      if (picker.key === key) continue;
-      picker.key = key;
+      const shown = JSON.stringify(groups);
+      if (picker.shown === shown) continue;
+      picker.shown = shown;
       picker.whole.hidden = !Object.keys(groups).length;
       picker.node.replaceChildren(el("option", { value: "" }, "Presets"), ...Object.entries(groups).map(([group, list]) =>
         el("optgroup", { label: group }, ...list.map((p) => el("option", { value: p.temperature }, `${p.name}, ${p.temperature}°`)))));
       picker.node.value = "";
     }
-    const key = JSON.stringify(own);
-    if (ui.ownKey === key) return;
-    ui.ownKey = key;
-    ui.own.replaceChildren(...own.map((p, i) => {
-      const bad = el("div", { className: "bad", hidden: true });
-      return el("div", { className: "set" }, el("span", { className: "label" }, `${p.name}, ${p.temperature} ${this._degrees()}`),
-        el("button", { className: "link", textContent: "Remove", ariaLabel: `Remove ${p.name}`, onclick: () => this._change({ presets: own.filter((_, j) => j !== i) }, bad) }), bad);
-    }));
+    for (const list of this._ui.own) {
+      const own = this._setting(list.key) ?? [], shown = JSON.stringify(own);
+      if (list.shown === shown) continue;
+      list.shown = shown;
+      list.node.replaceChildren(...own.map((p, i) => {
+        const bad = el("div", { className: "bad", hidden: true });
+        return el("div", { className: "set" }, el("span", { className: "label" }, `${p.name}, ${p.temperature} ${this._degrees()}`),
+          el("button", { className: "link", textContent: "Remove", ariaLabel: `Remove ${p.name}`, onclick: () => this._change({ [list.key]: own.filter((_, j) => j !== i) }, bad) }), bad);
+      }));
+    }
+  }
+  /* The user's own presets in the gear, and a row to add one. */
+  _ownPresets(key, placeholder) {
+    const list = { key, node: el("div") };
+    this._ui.own.push(list);
+    const name = el("input", { placeholder: "Name", ariaLabel: "Preset name", maxLength: 50 });
+    const temperature = el("input", { type: "number", inputMode: "decimal", step: "any", ariaLabel: "Preset temperature", placeholder });
+    const bad = el("div", { className: "bad", hidden: true });
+    const add = async () => {
+      const one = { name: name.value.trim(), temperature: temperature.value === "" ? null : Number(temperature.value) };
+      if (await this._change({ [key]: [...(this._setting(key) ?? []), one] }, bad)) name.value = temperature.value = "";
+    };
+    return [list.node, el("div", { className: "set" }, el("div", { className: "value wide" }, name, temperature, el("button", { className: "link", textContent: "Add", onclick: add })), bad)];
   }
   _updatePhones() {
     const { more, noPhones } = this._ui, others = this._settings?.more_phones ?? [], key = JSON.stringify(others);

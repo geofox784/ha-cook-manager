@@ -16,6 +16,7 @@ from custom_components.cook_manager.engine import (
 from custom_components.cook_manager.settings import (
     PRESETS,
     RULES,
+    SMOKER_PRESETS,
     Level,
     Settings,
     changed,
@@ -711,11 +712,12 @@ def test_every_setting_survives_being_shown_and_saved():
     for celsius in (False, True):
         shown = {k: d["value"] for k, d in describe(defaults(celsius), celsius).items()}
         shown |= {"presets": [{"name": "Tri-tip", "temperature": 55}], "gateway_after": 5,
+                  "smoker_presets": [{"name": "Jerky", "temperature": 75}],
                   "probe_order": ["b", "a"], "ambient_chart_range": "alarms"}
         new = changed(Settings(), shown, celsius)
         assert {k: d["value"] for k, d in describe(new, celsius).items()} == shown
         assert load(Settings(), dump(new)) == new
-    assert shown["raise_by"] == 3 and shown["max_target"] == 315.6
+    assert shown["raise_by"] == 3 and shown["smoker_margin"] == 30 and shown["max_target"] == 315.6
     assert new.presets[0]["target"] == pytest.approx(131)
 
 
@@ -740,6 +742,12 @@ def test_a_chart_range_from_before_0_1_8_stays_fixed():
 
 def test_presets_are_all_allowed_targets():
     assert all(RULES["presets"].low < t < 212 for cuts in PRESETS.values() for _, t in cuts)
+    usual = Settings()
+    assert all(
+        RULES["smoker_presets"].low < t - usual.smoker_margin
+        and t + usual.smoker_margin <= usual.max_target
+        for ones in SMOKER_PRESETS.values() for _, t in ones
+    )
 
 
 def test_without_automatic_start_only_the_button_starts_a_cook():

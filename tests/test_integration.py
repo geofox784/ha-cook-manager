@@ -721,7 +721,7 @@ def test_the_card_explains_every_setting():
     rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", source))))
     charts = {key for key in RULES if "_chart_" in key}
     same = {key.split("_chart_")[1] for key in charts}
-    assert named == rows == set(RULES) - {"presets", "probe_order"} - charts
+    assert named == rows == set(RULES) - {"presets", "smoker_presets", "probe_order"} - charts
     chart = source.split("const CHART_TEXT = {")[1].split("\n};")[0]
     assert set(re.findall(r"^  (\w+): \[", chart, re.M)) == same
 
