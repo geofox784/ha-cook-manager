@@ -70,8 +70,8 @@ const PROBE_TEXT = {
   low_delay: ["Low alarm: alert in the zone after", "How long in a row it can be in the warning zone before an alert. It lets you open the lid."],
 };
 const LEVELS_HELP = "Each alert can be turned off. Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
-const PRESETS_HELP = "Tap the star beside a food probe's target to pick one. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
-const SMOKER_HELP = "Tap the star beside the smoker's alarms to pick one. That sets and arms its high and low alarms around it. Your own come first in that list.";
+const PRESETS_HELP = "Tap the fork and knife beside a food probe's alarm to pick one. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
+const SMOKER_HELP = "Tap the star on the smoker's tile to pick one. That sets and arms its high and low alarms around it. Your own come first in that list.";
 const LEVELS = ["off", "regular", "critical"];
 const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Hour", minute: "Minute", meat: "Food", ambient: "Air (smoker or oven)", fit: "Fit all", readings: "Fit readings", alarms: "Near alarms", fixed: "Fixed range", clock: "Clock time", elapsed: "Time since start", above: "Above the probes", beside: "Beside the probes" };
 const NS = "http://www.w3.org/2000/svg";
@@ -125,7 +125,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .gear { min-width: 44px; min-height: 44px; border-radius: 10px; color: var(--secondary-text-color); }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 4px 14px; border: 1px solid var(--error-color); border-radius: 12px; font-size: 14px; min-height: 44px; }
 .presets { cursor: pointer; }
-.pick { position: relative; display: grid; place-items: center; --mdc-icon-size: 22px; }
+.pick { position: relative; width: 36px; height: 44px; display: grid; place-items: center; flex: none; border-radius: 10px; color: var(--secondary-text-color); }
+.pick.step { width: 44px; margin: auto 0 0 -6px; color: inherit; --mdc-icon-size: 22px; }
 .zone { width: 44px; height: 44px; flex: none; box-sizing: border-box; border: solid transparent; border-width: 3px 0; border-radius: 12px; background: var(--secondary-background-color) padding-box; color: var(--secondary-text-color); font-size: 12px; line-height: 1.2; }
 .zone b { display: block; font-size: 14px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
 .pick select { position: absolute; inset: 0; width: 100%; opacity: 0; }
@@ -196,7 +197,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .main.end { background: var(--secondary-background-color); color: var(--primary-text-color); }
 .main.sure { background: var(--error-color); color: #fff; }
 .probes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-content: start; }
-.probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 6px 6px 12px; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 0 6px; align-content: start; }
+.probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 6px 6px 12px; display: grid; grid-template-columns: minmax(0, 1fr) 184px; gap: 0 6px; align-content: start; }
 .probe .dot { width: 24px; height: 24px; }
 .probe .hint { grid-column: 1 / -1; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
@@ -204,6 +205,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe { position: relative; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .probe.drag { z-index: 3; cursor: grabbing; background: var(--card-background-color, #fff); box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 .probe .bad { grid-column: 1 / -1; color: var(--error-color); font-size: 14px; }
+.left { min-width: 0; display: flex; flex-direction: column; align-items: start; }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
 .who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -218,10 +220,9 @@ dialog[open] { display: flex; flex-direction: column; }
 .off span, .off.sure ha-icon { display: none; }
 .off.sure { padding: 0 8px; color: var(--error-color); font-weight: 600; }
 .off.sure span { display: inline; }
-.alarm:has(.sure) > .zone { display: none; }
+.alarm:has(.sure) > :is(.zone, .pick) { display: none; }
 .alarm { display: flex; align-items: center; gap: 4px; }
-.alarm .target { width: 56px; }
-.alarm:has(.step) { justify-content: flex-end; }
+.alarm .target { flex: 1; min-width: 0; }
 .alarm .zone:last-child { margin-right: 40px; }
 .bell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; border-radius: 10px; color: var(--secondary-text-color); font-size: 14px; line-height: 1.25; --mdc-icon-size: 20px; }
 .bell small { display: block; font-size: 13px; font-weight: 400; }
@@ -256,7 +257,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot > span { margin-right: 4px; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { margin-left: -24px; font-size: 26px; } .probe { grid-template-columns: minmax(0, 1fr) 176px; gap: 0 4px; } .alarm .step { width: 39px; } .alarm .target { width: 47px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { margin-left: -24px; font-size: 26px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
 @container (min-width: 900px) { .beside { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; } .beside .side { order: -1; } .beside .probes { grid-template-columns: minmax(0, 1fr); } .beside .charts { grid-template-columns: minmax(0, 1fr); } .beside .plot { height: 260px; } }
@@ -460,12 +461,12 @@ class CookManagerCard extends HTMLElement {
 
   _buildProbe(p) {
     const t = this._ui.probes[p.id] = {};
-    const alarm = (sw, target, triggered, label, { zone, preset, off }) => {
+    const alarm = (sw, target, triggered, label, extra, off = null) => {
       const text = el("small");
       const bell = el("button", { className: "bell", onclick: () => this._toggle(sw) }, el("ha-icon"), el("span", {}, label, text));
       (t.alarms ??= []).push({ sw, target, triggered, bell, text });
-      return [el("div", { className: "alarm" }, bell, zone, off),
-        el("div", { className: "alarm" }, preset, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`))];
+      return [el("div", { className: "alarm" }, bell, extra, off),
+        el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`))];
     };
     t.temp = el("span", { className: "temp" });
     t.arrow = icon("arrow-right"); t.rate = el("span");
@@ -481,15 +482,15 @@ class CookManagerCard extends HTMLElement {
       else t.sure = setTimeout(() => { t.sure = null; this._update(); }, 4000);
       this._update();
     } }, icon("close"), el("span", {}, "Remove?"));
-    const food = p.role === "meat", both = !food && p.low_alarm && p.low_target;
+    const food = p.role === "meat";
     const info = () => this._info(p.temperature);
     t.bad = el("div", { className: "bad", hidden: true });
     t.tile = el("div", { className: "probe" },
-      el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
-        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp))),
+      el("div", { className: "left" }, el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
+        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp))), food ? null : this._smokerPicker(p)),
       el("div", {},
-        ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? { off: t.off, preset: this._presetPicker(p.high_target, `${p.name} preset`) } : { off: t.off, zone: this._zoneButton(p, "high"), preset: both ? null : this._smokerPicker(p) }),
-        ...(both ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", { zone: this._zoneButton(p, "low"), preset: this._smokerPicker(p) }) : [])),
+        ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
+        ...(!food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : [])),
       t.hint, t.bad);
     this._draggable(p, t);
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(p.color), p.name);
@@ -803,20 +804,20 @@ class CookManagerCard extends HTMLElement {
   }
   /* A list of cuts. Picking one sets the target, which arms the alarm. */
   _presetPicker(id, label) {
-    return this._picker(label, { key: "presets", most: () => this._state(id)?.attributes.max, pick: (t) => this._call(id, "set_value", { value: t }) });
+    return this._picker(label, "pick", "silverware-fork-knife", { key: "presets", most: () => this._state(id)?.attributes.max, pick: (t) => this._call(id, "set_value", { value: t }) });
   }
   /* Smoker temperatures. Picking one sets and arms the alarms on both sides of it. */
   _smokerPicker(p) {
     const margin = () => this._setting("smoker_margin") ?? 0;
-    return this._picker(`${p.name} preset`, { key: "smoker_presets", margin, most: () => this._state(p.high_target)?.attributes.max - margin(),
+    return this._picker(`${p.name} preset`, "step pick", "star", { key: "smoker_presets", margin, most: () => this._state(p.high_target)?.attributes.max - margin(),
       pick: (t) => {
         this._call(p.high_target, "set_value", { value: t + margin() });
         if (p.low_target) this._call(p.low_target, "set_value", { value: Math.max(t - margin(), this._state(p.low_target)?.attributes.min ?? 0) });
       } });
   }
-  _picker(label, picker) {
+  _picker(label, className, image, picker) {
     const node = picker.node = el("select", { className: "presets", ariaLabel: label });
-    picker.whole = el("label", { className: "step pick", title: "Presets" }, icon("star"), node);
+    picker.whole = el("label", { className, title: "Presets" }, icon(image), node);
     node.addEventListener("change", () => {
       if (node.value !== "") picker.pick(Number(node.value));
       node.value = "";
@@ -926,7 +927,8 @@ class CookManagerCard extends HTMLElement {
       s.input.value = (sign > 0 ? Math.floor(now / by) + 1 : Math.ceil(now / by) - 1) * by; send(600); };
     s.input.addEventListener("change", () => send(0));
     s.input.addEventListener("focus", () => s.input.select());
-    s.input.addEventListener("keydown", (e) => { if (e.key === "Enter") s.input.blur(); });
+    // Enter also confirms a target that didn't change, which arms its alarm
+    s.input.addEventListener("keydown", (e) => { if (e.key === "Enter") { send(0); s.input.blur(); } });
     this._ui.steppers.push(s);
     return [el("button", { className: "step", textContent: "−", ariaLabel: `Lower ${label}`, onclick: () => step(-1) }), s.input,
       el("button", { className: "step", textContent: "+", ariaLabel: `Raise ${label}`, onclick: () => step(1) })];

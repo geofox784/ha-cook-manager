@@ -99,14 +99,14 @@ gets alerts. The card warns you when every phone is off.
 
 ### Presets
 
-The star beside a food probe's target lists cuts and doneness. Picking one sets the target. You can add your own behind the probes' cog.
+The fork and knife beside a food probe's alarm lists cuts and doneness. Picking one sets the target. You can add your own behind the probes' cog.
 The built-in ones are finished temperatures: doneness from
 [ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe minimums
 from [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
 and higher ones that are usual for barbecue cuts. Rare to medium steak is below the 145 °F that
 FoodSafety.gov advises.
 
-The star beside an ambient probe's alarms lists smoker temperatures. Picking 250 °F sets and arms
+The star on an ambient probe's tile lists smoker temperatures. Picking 250 °F sets and arms
 the high alarm at 300 °F and the low alarm at 200 °F. You can add your own behind the probes' cog, and change
 how far the alarms are from them. The built-in ones follow
 [Smoked BBQ Source's chart](https://www.smokedbbqsource.com/smoking-times-temperatures).
