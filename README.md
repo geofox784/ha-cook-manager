@@ -40,11 +40,11 @@ cards:
   - type: custom:cook-manager-card
 ```
 
-The clock above each chart sets how much time it shows. It starts on *This cook* during a cook, and
-another pick is remembered on each device. The arrows beside it set which temperatures it shows:
+The clock above the first chart sets how much time both charts show. It starts on *This cook* during a cook, and
+another pick is remembered on each device. The arrows above each chart set which temperatures it shows:
 everything, only the readings, a fixed range or, for ambient probes, from 10° below the low alarm to
-10° above the high one. The cog has the chart's other settings: clock time or time since the start of
-the cook, vertical lines, and how far apart the lines and times are.
+10° above the high one. The cog has the chart's other settings, and those that apply to both charts:
+clock time or time since the start of the cook, and vertical lines.
 
 The cog above the probes has everything about them: names, colors, presets, lost contact and what the
 tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use it too.
@@ -56,7 +56,7 @@ faster it changes. You can hide it. A food probe says *Almost done!* from 10° b
 ---- instead of a number, with when it was last seen. The card follows Home Assistant's light or
 dark theme.
 
-The gear at the top has the settings for alerts, cooks and the layout, and adds phones. Every setting
+The gear at the top has the settings for the layout, alerts and cooks, and adds phones. Every setting
 has an ⓘ that explains it. They are saved in the integration, so they apply on all devices and when no
 dashboard is open. *Configure* has the rest of the
 setup: the gateway, the polling interval and removing phones.
@@ -91,7 +91,7 @@ Each kind of alert can be **Off**, **Regular** or **Critical**. Regular follows 
 sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb. Everything
 starts as Regular, except "too hot for the probe", which is Critical and can be set for each probe.
 
-Turning off "Cook ended" only hides that message. Cooks still end by themselves unless you turn
+Turning off "Cook automatically ended" only hides that message. Cooks still end by themselves unless you turn
 that off too, and the card still has *Undo*.
 
 Each phone has an *Alerts to …* switch on the Cook Manager device, so automations can change who
@@ -99,14 +99,14 @@ gets alerts. The card warns you when every phone is off.
 
 ### Presets
 
-Pick a cut or doneness beside a food probe's target to set its target. You can add your own behind the probes' cog.
+The star beside a food probe's target lists cuts and doneness. Picking one sets the target. You can add your own behind the probes' cog.
 The built-in ones are finished temperatures: doneness from
 [ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe minimums
 from [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
 and higher ones that are usual for barbecue cuts. Rare to medium steak is below the 145 °F that
 FoodSafety.gov advises.
 
-An ambient probe has a list of smoker temperatures under its reading. Picking 250 °F sets and arms
+The star beside an ambient probe's alarms lists smoker temperatures. Picking 250 °F sets and arms
 the high alarm at 300 °F and the low alarm at 200 °F. You can add your own behind the probes' cog, and change
 how far the alarms are from them. The built-in ones follow
 [Smoked BBQ Source's chart](https://www.smokedbbqsource.com/smoking-times-temperatures).

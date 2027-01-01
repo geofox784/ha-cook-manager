@@ -719,11 +719,15 @@ def test_the_card_explains_every_setting():
     text = source.split("const TEXT = {")[1].split("\n};")[0]
     named = set(re.findall(r"^  (\w+): \[", text, re.M))
     rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", source))))
-    charts = {key for key in RULES if "_chart_" in key}
-    same = {key.split("_chart_")[1] for key in charts}
+    charts = {key for key in RULES if "chart_" in key}
+    same = {key.split("_chart_")[1] for key in charts if "_chart_" in key}
     assert named == rows == set(RULES) - {"presets", "smoker_presets", "probe_order"} - charts
     chart = source.split("const CHART_TEXT = {")[1].split("\n};")[0]
     assert set(re.findall(r"^  (\w+): \[", chart, re.M)) == same
+    shared = source.split("const CHARTS_TEXT = {")[1].split("\n};")[0]
+    assert set(re.findall(r"^  (\w+): \[", shared, re.M)) == {
+        key for key in charts if key.startswith("chart_")
+    }
 
 
 async def test_probe_can_be_switched_between_food_and_air(kitchen, card):

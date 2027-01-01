@@ -12,15 +12,15 @@ const TEXT = {
   alert_ambient: ["Smoker too hot or too cold", "The high and low alarms of ambient probes, and their reminders. Off means that only this card and Home Assistant show them."],
   alert_almost_done: ["Almost done alert", "Comes a few degrees before a food probe's target. Choose Off if you don't want it."],
   almost_degrees: ["Almost done alert, before target", "How far before a food probe's target the almost done alert comes."],
-  alert_hot_no_alarm: ["Hot probe with no alarm", "Comes when a food probe is heating up and has no alarm, and offers to set one."],
-  reminders: ["Remind me", "Repeats the alert of a triggered alarm until you deal with it. This covers food and smoker alarms."],
+  alert_hot_no_alarm: ["Probe warming up with no alarm set", "Comes when a food probe is heating up and has no alarm, and offers to set one."],
+  reminders: ["Alarm triggered reminders", "Repeats the alert of a triggered alarm until you deal with it. This covers food and smoker alarms."],
   reminder_every: ["Food reminders, every", "The time between reminders about food that reached its target."],
   ambient_reminder_every: ["Smoker reminders, every", "The time between reminders while the smoker is out of range. They stop when it's back in range."],
   raise_by: ["Raise button", "How much the raise button on a food alert adds to the target."],
   alert_probe_silent: ["Probe stopped reporting", "Only for probes with an armed alarm. Lost contact, behind the cog above the probes, sets how long a probe may be silent."],
   alert_gateway: ["Gateway lost", "Also covers all probes going silent at once. Alarms can't sound until contact is back."],
   alert_mode: ["Probe seems to be in another mode", "Sent when a probe's reports don't fit its dropout setting. This card shows it too."],
-  alert_cook_ended: ["Cook ended", "Sent when a cook ends by itself, or when you end it from one alert while other alarms are armed. Turning this off doesn't stop cooks from ending. This card also has Undo."],
+  alert_cook_ended: ["Cook automatically ended", "Sent when a cook ends by itself, or when you end it from one alert while other alarms are armed. Turning this off doesn't stop cooks from ending. This card also has Undo."],
   alert_cook_resumed: ["Cook came back", "Sent when a cook ended because its probes went silent, and one returns still hot."],
   critical_volume: ["Critical volume on iPhone", "How loud critical alerts are. Android uses the phone's own alarm volume."],
   gateway_after: ["Gateway alert after", "How long the gateway may be silent. Automatic works it out from how often your gateway reports. A longer time also holds back alerts about its probes, because their silence can't be told apart from the gateway's."],
@@ -43,23 +43,26 @@ const TEXT = {
   smoker_margin: ["Alarms on each side, by", "A smoker preset sets the high alarm this far above its temperature and the low alarm this far below it. The warning zone is the last part before each alarm."],
   warning_zone: ["Warning zone", "Also alerts when the smoker stays close to a limit for a few minutes. If this is off, a smoker alarm only triggers at its limit. The button next to each smoker alarm sets its zone."],
 };
-/* The same settings for each chart, behind its own cog. */
+/* Each chart has its own of these, behind its cog. */
 const CHART_TEXT = {
   range: ["Temperatures shown", "Fit all shows every reading and alarm. Fit readings zooms in on the readings. Near alarms goes from just below the low alarm to just above the high one. Fixed range is what you enter."],
   margin: ["Past the alarms by", "How far below the low alarm and above the high one the chart goes. Without an armed alarm on one side, that side fits the readings."],
   low: ["From", "Leave it empty to fit the readings and alarms on this side."],
   high: ["To", "Leave it empty to fit the readings and alarms on this side."],
   step: ["Temperature lines, every", "Leave it empty to fit the chart's height."],
-  time: ["Show time as", "Clock time, or the time since the cook started. Without a cook the chart shows clock time."],
-  time_every: ["Times along the bottom, every", "Leave it empty to fit the chart's width. If they would overlap, some are left out."],
-  lines: ["Vertical lines", "Lines that mark the time in the chart."],
-  line_every: ["Vertical lines, every", "Leave it empty to draw one at each time along the bottom."],
+};
+/* These apply to both charts, and are behind the cog of each. */
+const CHARTS_TEXT = {
+  chart_time: ["Show time as", "Clock time, or the time since the cook started. Without a cook the charts show clock time."],
+  chart_time_every: ["Times along the bottom, every", "Leave it empty to fit the width. If they would overlap, some are left out."],
+  chart_lines: ["Vertical lines", "Lines that mark the time."],
+  chart_line_every: ["Vertical lines, every", "Leave it empty to draw one at each time along the bottom."],
 };
 /* Settings of one probe. The last four are behind the button next to a smoker alarm. */
 const PROBE_TEXT = {
   role: ["Measures", "Food probes have a target. Air probes watch the smoker or oven, and have a high and a low alarm. Check the probe's targets after changing this."],
   color: ["Color", "The probe's color on this card and in the charts."],
-  notifications: ["All alerts about this probe", "Off stops every alert about this probe on all phones: its alarms and reminders, almost done, hot with no alarm, too hot for the probe, stopped reporting and another mode. This card still shows them."],
+  notifications: ["All alerts about this probe", "Off stops every alert about this probe on all phones: its alarms and reminders, almost done, warming up with no alarm, too hot for the probe, stopped reporting and another mode. This card still shows them."],
   limit_alert: ["Too hot for the probe", "Sent once when the probe reaches the most it can take. Set that temperature with Change probe, under Settings, Devices & services."],
   high_window: ["High alarm: zone starts before it by", "How far below the high alarm the warning zone starts."],
   high_delay: ["High alarm: alert in the zone after", "How long in a row it can be in the warning zone before an alert."],
@@ -67,8 +70,8 @@ const PROBE_TEXT = {
   low_delay: ["Low alarm: alert in the zone after", "How long in a row it can be in the warning zone before an alert. It lets you open the lid."],
 };
 const LEVELS_HELP = "Each alert can be turned off. Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
-const PRESETS_HELP = "Pick a preset beside a food probe's target to set it. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
-const SMOKER_HELP = "Pick one under the smoker's temperature to set and arm its high and low alarms around it. Your own come first in that list.";
+const PRESETS_HELP = "Tap the star beside a food probe's target to pick one. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
+const SMOKER_HELP = "Tap the star beside the smoker's alarms to pick one. That sets and arms its high and low alarms around it. Your own come first in that list.";
 const LEVELS = ["off", "regular", "critical"];
 const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Hour", minute: "Minute", meat: "Food", ambient: "Air (smoker or oven)", fit: "Fit all", readings: "Fit readings", alarms: "Near alarms", fixed: "Fixed range", clock: "Clock time", elapsed: "Time since start", above: "Above the probes", beside: "Beside the probes" };
 const NS = "http://www.w3.org/2000/svg";
@@ -122,11 +125,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .gear { min-width: 44px; min-height: 44px; border-radius: 10px; color: var(--secondary-text-color); }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 4px 14px; border: 1px solid var(--error-color); border-radius: 12px; font-size: 14px; min-height: 44px; }
 .presets { cursor: pointer; }
-.pick { position: relative; width: 36px; height: 44px; display: grid; place-items: center; flex: none; border-radius: 10px; color: var(--secondary-text-color); }
+.pick { position: relative; display: grid; place-items: center; --mdc-icon-size: 22px; }
 .zone { width: 44px; height: 44px; flex: none; box-sizing: border-box; border: solid transparent; border-width: 3px 0; border-radius: 12px; background: var(--secondary-background-color) padding-box; color: var(--secondary-text-color); font-size: 12px; line-height: 1.2; }
 .zone b { display: block; font-size: 14px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
 .pick select { position: absolute; inset: 0; width: 100%; opacity: 0; }
-.smoker { field-sizing: content; justify-self: start; max-width: 100%; box-sizing: border-box; height: 44px; margin-top: 8px; padding: 0 8px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
 .pick:focus-within { outline: 2px solid var(--primary-color); }
 .presets option, .presets optgroup { color: var(--primary-text-color); background: var(--card-background-color, #fff); }
 dialog { width: min(560px, 100vw); max-width: 100vw; max-height: min(860px, 100dvh); box-sizing: border-box; padding: 0; border: 0; border-radius: 16px; background: var(--card-background-color, #fff); color: var(--primary-text-color); }
@@ -161,7 +163,9 @@ dialog[open] { display: flex; flex-direction: column; }
 .small { width: min(420px, 100vw - 32px); }
 .plain .info { display: none; }
 .small .sheet { padding-top: 12px; }
-.small p { margin: 0; }
+.small p { margin: 0 0 8px; }
+.small h4 { margin: 0; font-size: 14px; }
+.small .set + h4 { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--divider-color); }
 @media (max-width: 600px) { dialog:not(.small) { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; } }
 .hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 14px; color: var(--secondary-text-color); }
 .drop { position: relative; }
@@ -192,7 +196,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .main.end { background: var(--secondary-background-color); color: var(--primary-text-color); }
 .main.sure { background: var(--error-color); color: #fff; }
 .probes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-content: start; }
-.probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 6px 6px 12px; display: grid; grid-template-columns: minmax(0, 1fr) 184px; gap: 0 6px; align-content: start; }
+.probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 6px 6px 12px; display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 0 6px; align-content: start; }
 .probe .dot { width: 24px; height: 24px; }
 .probe .hint { grid-column: 1 / -1; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
@@ -214,9 +218,10 @@ dialog[open] { display: flex; flex-direction: column; }
 .off span, .off.sure ha-icon { display: none; }
 .off.sure { padding: 0 8px; color: var(--error-color); font-weight: 600; }
 .off.sure span { display: inline; }
-.alarm:has(.sure) > :nth-child(2) { display: none; }
+.alarm:has(.sure) > .zone { display: none; }
 .alarm { display: flex; align-items: center; gap: 4px; }
-.alarm .target { flex: 1; min-width: 0; }
+.alarm .target { width: 56px; }
+.alarm:has(.step) { justify-content: flex-end; }
 .alarm .zone:last-child { margin-right: 40px; }
 .bell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; border-radius: 10px; color: var(--secondary-text-color); font-size: 14px; line-height: 1.25; --mdc-icon-size: 20px; }
 .bell small { display: block; font-size: 13px; font-weight: 400; }
@@ -248,10 +253,10 @@ dialog[open] { display: flex; flex-direction: column; }
 .plot text { fill: var(--secondary-text-color); font-size: 12px; }
 .body { display: grid; gap: 16px; min-width: 0; }
 .body > * { min-width: 0; }
+.foot > span { margin-right: 4px; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
-.foot .pick { margin-left: 4px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .temp { margin-left: -24px; font-size: 26px; } .smoker { margin-left: -24px; width: 90px; max-width: none; padding: 0 2px 0 6px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { margin-left: -24px; font-size: 26px; } .probe { grid-template-columns: minmax(0, 1fr) 176px; gap: 0 4px; } .alarm .step { width: 39px; } .alarm .target { width: 47px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
 @container (min-width: 900px) { .beside { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; } .beside .side { order: -1; } .beside .probes { grid-template-columns: minmax(0, 1fr); } .beside .charts { grid-template-columns: minmax(0, 1fr); } .beside .plot { height: 260px; } }
@@ -265,7 +270,7 @@ class CookManagerCard extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._history = {};
     this._sources = {}; // what each probe reads, kept while Home Assistant restarts
-    this._times = read(STORE) ?? {}; // the time range picked for each chart: { idle, cook, value }
+    this._time = read(STORE) ?? {}; // the time range picked for the charts: { idle, cook, value }
   }
 
   setConfig(config) { this._config = config; }
@@ -410,10 +415,11 @@ class CookManagerCard extends HTMLElement {
       const c = this._charts[role] = { probes: probes.filter((p) => p.role === role), note: el("span", { className: "at" }), plot: el("div", { className: "plot" }) };
       const name = role === "meat" ? "Food" : "Ambient", bad = el("div", { className: "bad", hidden: true });
       const settings = this._chartDialog(role, name);
-      c.time = this._quick("clock-outline", `Time shown in the ${name.toLowerCase()} chart`, [["cook", "This cook"], ...WINDOWS], (value) => {
+      // In the first chart's heading only, but it sets the time shown in both
+      c.time = this._quick("clock-outline", "Time shown in the charts", [["cook", "This cook"], ...WINDOWS], (value) => {
         const active = this._on(hub.cook_active), picked = value === "cook" ? value : Number(value);
-        this._times[role] = { ...this._times[role], ...(active ? { cook: this._cook(), value: picked } : { idle: picked }) };
-        save(STORE, this._times);
+        Object.assign(this._time, active ? { cook: this._cook(), value: picked } : { idle: picked });
+        save(STORE, this._time);
         this._load(); this._update();
       });
       c.range = this._quick("arrow-expand-vertical", `Temperatures shown in the ${name.toLowerCase()} chart`, this._ranges(role).map((value) => [value, CHOICES[value]]), (range) => {
@@ -454,12 +460,12 @@ class CookManagerCard extends HTMLElement {
 
   _buildProbe(p) {
     const t = this._ui.probes[p.id] = {};
-    const alarm = (sw, target, triggered, label, preset, off = null) => {
+    const alarm = (sw, target, triggered, label, { zone, preset, off }) => {
       const text = el("small");
       const bell = el("button", { className: "bell", onclick: () => this._toggle(sw) }, el("ha-icon"), el("span", {}, label, text));
       (t.alarms ??= []).push({ sw, target, triggered, bell, text });
-      return [el("div", { className: "alarm" }, bell, preset, off),
-        el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`))];
+      return [el("div", { className: "alarm" }, bell, zone, off),
+        el("div", { className: "alarm" }, preset, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`))];
     };
     t.temp = el("span", { className: "temp" });
     t.arrow = icon("arrow-right"); t.rate = el("span");
@@ -475,15 +481,15 @@ class CookManagerCard extends HTMLElement {
       else t.sure = setTimeout(() => { t.sure = null; this._update(); }, 4000);
       this._update();
     } }, icon("close"), el("span", {}, "Remove?"));
-    const food = p.role === "meat";
+    const food = p.role === "meat", both = !food && p.low_alarm && p.low_target;
     const info = () => this._info(p.temperature);
     t.bad = el("div", { className: "bad", hidden: true });
     t.tile = el("div", { className: "probe" },
       el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
-        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp), food ? "" : this._smokerPicker(p))),
+        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp))),
       el("div", {},
-        ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
-        ...(!food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : [])),
+        ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? { off: t.off, preset: this._presetPicker(p.high_target, `${p.name} preset`) } : { off: t.off, zone: this._zoneButton(p, "high"), preset: both ? null : this._smokerPicker(p) }),
+        ...(both ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", { zone: this._zoneButton(p, "low"), preset: this._smokerPicker(p) }) : [])),
       t.hint, t.bad);
     this._draggable(p, t);
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(p.color), p.name);
@@ -613,6 +619,7 @@ class CookManagerCard extends HTMLElement {
     ui.noPhones = el("p");
     const title = (text) => el("h4", {}, text);
     ui.settings = this._sheet("Settings",
+      el("div", { className: "group" }, ...all("layout"), el("p", {}, "Each chart and the probes have their own settings, behind the cog above them.")),
       this._section("Alerts", "bell-outline",
         title("Phones that get alerts"), ...phones, ui.noPhones, ui.more.node,
         title("Temperature"), el("p", {}, LEVELS_HELP), ...all("alert_meat", "alert_ambient", "alert_almost_done", "almost_degrees", "raise_by", "alert_hot_no_alarm"),
@@ -620,9 +627,8 @@ class CookManagerCard extends HTMLElement {
         title("Connection"), ...all("alert_probe_silent", "alert_gateway", "gateway_after", "alert_mode"),
         title("Cook"), ...all("alert_cook_ended", "alert_cook_resumed"),
         title("Sound"), ...all("critical_volume")),
-      this._section("Cooks starting and ending", "clock-outline", ...all("auto_start", "meat_hot", "ambient_hot", "auto_end", "cold", "cold_for", "silent_end", "outage_end", "no_alarm_end")),
-      this._section("Layout", "view-dashboard-outline", ...all("layout"), el("p", {}, "Each chart and the probes have their own settings, behind the cog above them.")));
-    ui.settings.sheet.firstChild.open = true;
+      this._section("Cooks starting and ending", "clock-outline", ...all("auto_start", "meat_hot", "ambient_hot", "auto_end", "cold", "cold_for", "silent_end", "outage_end", "no_alarm_end")));
+    ui.settings.sheet.querySelector("details").open = true;
   }
   /* The cog above the probes. */
   _buildSetup(probes) {
@@ -633,10 +639,11 @@ class CookManagerCard extends HTMLElement {
         el("p", {}, "Clear a name to get the first one back. To move a probe, drag its tile. On a touchscreen, hold it for a moment first.")),
       this._section("Type, color and alerts", "thermometer-probe", ...probes.flatMap((p) => [el("h4", {}, dot(p.color), p.name), this._probeRow(p, "role", ["meat", "ambient"]), this._probeRow(p, "color", Object.keys(COLORS)),
         this._entityRow(p.notifications, PROBE_TEXT.notifications), this._probeRow(p, "limit_alert", LEVELS, "critical")])),
-      this._section("Presets", "silverware-fork-knife", title("Food"), el("p", {}, PRESETS_HELP), ...this._ownPresets("presets", "Target"),
+      this._section("Presets", "star", title("Food"), el("p", {}, PRESETS_HELP), ...this._ownPresets("presets", "Target"),
         ...(ambient ? [title("Smoker"), el("p", {}, SMOKER_HELP), ...this._ownPresets("smoker_presets", "Temp"), ...all("smoker_margin")] : [])),
       this._section("Lost contact", "signal-off", this._buildDrops(probes)),
-      this._section("Display and targets", "tune", ...all("show_rate", "rate_per", "rate_window", "whole_degrees", "fine_steps", "max_target"), ...(ambient ? all("warning_zone") : [])));
+      this._section("Rate of rise", "trending-up", ...all("show_rate", "rate_per", "rate_window")),
+      this._section("Display and targets", "tune", ...all("whole_degrees", "fine_steps", "max_target"), ...(ambient ? all("warning_zone") : [])));
   }
   _nameRow(p) {
     const bad = el("div", { className: "bad", hidden: true });
@@ -677,13 +684,15 @@ class CookManagerCard extends HTMLElement {
   _ranges(role) { return ["fit", "readings", ...(role === "ambient" ? ["alarms"] : []), "fixed"]; }
   _chartSetting(role, key) { return this._setting(`${role}_chart_${key}`); }
   _chartDialog(role, name) {
-    const only = { margin: ["range", "alarms"], low: ["range", "fixed"], high: ["range", "fixed"], line_every: ["lines", true] };
+    const only = { margin: "alarms", low: "fixed", high: "fixed" };
     const rows = Object.keys(CHART_TEXT).map((key) => this._row(CHART_TEXT[key], () => {
-      if (only[key] && this._chartSetting(role, only[key][0]) !== only[key][1]) return null;
+      if (only[key] && this._chartSetting(role, "range") !== only[key]) return null;
       const s = this._settings?.settings[`${role}_chart_${key}`];
       return key === "range" && s ? { ...s, choices: this._ranges(role) } : s;
     }, (v, bad) => this._change({ [`${role}_chart_${key}`]: v }, bad)));
-    return this._dialog(`${name} chart`, "small", ...rows);
+    const shared = Object.keys(CHARTS_TEXT).map((key) => this._row(CHARTS_TEXT[key],
+      () => (key === "chart_line_every" && !this._setting("chart_lines") ? null : this._settings?.settings[key]), (v, bad) => this._change({ [key]: v }, bad)));
+    return this._dialog(`${name} chart`, "small", el("h4", {}, "This chart"), ...rows, el("h4", {}, "Both charts"), ...shared);
   }
   _dialog(title, className, ...kids) {
     const dialog = el("dialog", { className, ariaLabel: title },
@@ -720,7 +729,7 @@ class CookManagerCard extends HTMLElement {
       const start = Math.round(z.side === "high" ? target - zone : target + zone);
       setText(z.size, `${Math.round(zone)}°`);
       z.button.ariaLabel = `${z.name} warning zone, starts at ${start}°`;
-      setText(z.text, zone ? `The alert is immediate at ${Math.round(target)}°. The warning zone starts ${Math.round(zone)}° before that, at ${start}°.` : `There is no warning zone, so the only alert is at ${start}°.`);
+      setText(z.text, zone ? `The alert is immediate at ${Math.round(target)}°. The warning zone starts ${Math.round(zone)}° before that, at ${start}°. It waits before alerting, so opening the door or lid for a moment doesn't set off an alarm unless the temperature reaches the limit.` : `There is no warning zone, so the only alert is at ${start}°.`);
       z.drawing.replaceChildren(...this._zones(z.p, z.side));
     }
   }
@@ -794,22 +803,20 @@ class CookManagerCard extends HTMLElement {
   }
   /* A list of cuts. Picking one sets the target, which arms the alarm. */
   _presetPicker(id, label) {
-    const node = el("select", { className: "presets", ariaLabel: label });
-    return this._picker({ key: "presets", node, whole: el("label", { className: "pick", title: "Presets" }, icon("silverware-fork-knife"), node),
-      most: () => this._state(id)?.attributes.max, pick: (t) => this._call(id, "set_value", { value: t }) });
+    return this._picker(label, { key: "presets", most: () => this._state(id)?.attributes.max, pick: (t) => this._call(id, "set_value", { value: t }) });
   }
   /* Smoker temperatures. Picking one sets and arms the alarms on both sides of it. */
   _smokerPicker(p) {
-    const node = el("select", { className: "presets smoker", ariaLabel: `${p.name} preset` });
     const margin = () => this._setting("smoker_margin") ?? 0;
-    return this._picker({ key: "smoker_presets", node, whole: node, margin, most: () => this._state(p.high_target)?.attributes.max - margin(),
+    return this._picker(`${p.name} preset`, { key: "smoker_presets", margin, most: () => this._state(p.high_target)?.attributes.max - margin(),
       pick: (t) => {
         this._call(p.high_target, "set_value", { value: t + margin() });
         if (p.low_target) this._call(p.low_target, "set_value", { value: Math.max(t - margin(), this._state(p.low_target)?.attributes.min ?? 0) });
       } });
   }
-  _picker(picker) {
-    const { node } = picker;
+  _picker(label, picker) {
+    const node = picker.node = el("select", { className: "presets", ariaLabel: label });
+    picker.whole = el("label", { className: "step pick", title: "Presets" }, icon("star"), node);
     node.addEventListener("change", () => {
       if (node.value !== "") picker.pick(Number(node.value));
       node.value = "";
@@ -883,10 +890,10 @@ class CookManagerCard extends HTMLElement {
   }
   _cook() { return this._state(this._ids.hub.cook_active)?.attributes.cook; }
   /* A cook shows all of itself until another range is picked. Between cooks, the last pick stays. */
-  _range(role) {
-    const picked = this._times[role];
-    if (!this._on(this._ids.hub.cook_active)) return picked?.idle ?? 120;
-    return picked?.cook === this._cook() ? picked?.value ?? "cook" : "cook";
+  _range() {
+    const picked = this._time;
+    if (!this._on(this._ids.hub.cook_active)) return picked.idle ?? 120;
+    return picked.cook === this._cook() ? picked.value ?? "cook" : "cook";
   }
   _clock(at) {
     const locale = this._hass.locale;
@@ -967,7 +974,7 @@ class CookManagerCard extends HTMLElement {
     for (const [role, c] of Object.entries(this._charts)) {
       c.range.node.hidden = c.cog.hidden = !this._settings;
       c.range.show(this._chartSetting(role, "range") ?? "fit");
-      c.time.show(String(this._range(role)));
+      c.time.show(String(this._range()));
     }
 
     let idle = 0;
@@ -1038,7 +1045,12 @@ class CookManagerCard extends HTMLElement {
       const v = num(this._state(d.p.dropout_time));
       if (this.shadowRoot.activeElement !== d.input && v != null) d.input.value = v;
     }
-    for (const c of Object.values(this._charts)) c.node.hidden = !c.probes.some((p) => this._on(p.in_use));
+    let first = true;
+    for (const c of Object.values(this._charts)) {
+      c.node.hidden = !c.probes.some((p) => this._on(p.in_use));
+      c.time.node.hidden = c.node.hidden || !first;
+      first &&= c.node.hidden;
+    }
     ui.now.hidden = idle === probes.length;
     for (const { p, input } of ui.names) {
       input.placeholder = this._settings?.probes[p.id]?.first_name ?? "";
@@ -1048,9 +1060,9 @@ class CookManagerCard extends HTMLElement {
   }
 
   /* History */
-  _from(role) {
+  _from() {
     const now = Date.now();
-    const range = this._range(role);
+    const range = this._range();
     if (range !== "cook") return now - range * 60000;
     const start = this._start();
     return start ? Math.min(start, now - 600000) : now - 7200000;
@@ -1068,7 +1080,7 @@ class CookManagerCard extends HTMLElement {
     const turn = this._turn = (this._turn ?? 0) + 1;
     try {
       const result = await this._hass.callWS({
-        type: "history/history_during_period", start_time: new Date(Math.min(...Object.keys(this._charts).map((role) => this._from(role)))).toISOString(),
+        type: "history/history_during_period", start_time: new Date(this._from()).toISOString(),
         entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
       });
       if (turn !== this._turn) return; // a newer request is on its way
@@ -1097,7 +1109,7 @@ class CookManagerCard extends HTMLElement {
   _drawOne(c, role) {
     const W = c.plot.clientWidth, H = c.plot.clientHeight;
     if (!W || !H) return;
-    const from = this._from(role), to = Date.now();
+    const from = this._from(), to = Date.now();
     const L = 36, R = 8, T = 8, B = 22;
     const lines = c.probes.filter((p) => this._on(p.in_use)).map((p) => ({
       p,
@@ -1135,18 +1147,18 @@ class CookManagerCard extends HTMLElement {
       root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--divider-color)" }),
         svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, Math.round(v * 10) / 10));
     }
-    const began = this._chartSetting(role, "time") === "elapsed" && this._on(this._ids.hub.cook_active) ? this._start() : null;
+    const began = this._setting("chart_time") === "elapsed" && this._on(this._ids.hub.cook_active) ? this._start() : null;
     const clock = (t) => (began ? this._elapsed(t - began) : this._clock(t));
     const minutes = (to - from) / 60000, perPixel = minutes / (W - L - R);
-    const mins = this._spaced(this._chartSetting(role, "time_every") ?? [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360].find((m) => minutes / m <= W / 85) ?? 720, 62 * perPixel);
+    const mins = this._spaced(this._setting("chart_time_every") ?? [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360].find((m) => minutes / m <= W / 85) ?? 720, 62 * perPixel);
     const midnight = new Date(from); midnight.setHours(0, 0, 0, 0);
     const times = (every) => { // counted from the start of the cook, or from midnight
       const base = began || midnight.getTime(), ms = every * 60000, all = [];
       for (let t = base + Math.ceil((from - base) / ms) * ms; t <= to; t += ms) all.push(t);
       return all;
     };
-    if (this._chartSetting(role, "lines")) {
-      const every = this._chartSetting(role, "line_every");
+    if (this._setting("chart_lines")) {
+      const every = this._setting("chart_line_every");
       for (const t of times(every ? this._spaced(every, 5 * perPixel) : mins)) root.append(svg("line", { x1: x(t), x2: x(t), y1: T, y2: H - B, stroke: "var(--divider-color)" }));
     }
     for (const t of times(mins)) {

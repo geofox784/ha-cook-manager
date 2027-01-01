@@ -39,7 +39,7 @@ class Range(StrEnum):
 
 
 class TimeAs(StrEnum):
-    """How a chart shows time."""
+    """How the charts show time."""
 
     CLOCK = "clock"
     ELAPSED = "elapsed"  # since the cook started
@@ -97,10 +97,6 @@ def _margin() -> Any:
     return _setting(10.0, What.DIFFERENCE, 0, 200)
 
 
-def _time_as() -> Any:
-    return _setting(TimeAs.CLOCK, What.CHOICE, choices=TimeAs)
-
-
 def _every(what: What, high: float) -> Any:
     return _setting(None, what, 1, high, empty=True)
 
@@ -150,19 +146,15 @@ class Settings:
     meat_chart_low: float | None = _limit()
     meat_chart_high: float | None = _limit()
     meat_chart_step: float | None = _every(What.DIFFERENCE, 500)
-    meat_chart_time: TimeAs = _time_as()
-    meat_chart_time_every: float | None = _every(What.TIME, 1440)
-    meat_chart_lines: bool = _setting(False, What.SWITCH)
-    meat_chart_line_every: float | None = _every(What.TIME, 1440)
     ambient_chart_range: Range = _range()
     ambient_chart_margin: float = _margin()
     ambient_chart_low: float | None = _limit()
     ambient_chart_high: float | None = _limit()
     ambient_chart_step: float | None = _every(What.DIFFERENCE, 500)
-    ambient_chart_time: TimeAs = _time_as()
-    ambient_chart_time_every: float | None = _every(What.TIME, 1440)
-    ambient_chart_lines: bool = _setting(False, What.SWITCH)
-    ambient_chart_line_every: float | None = _every(What.TIME, 1440)
+    chart_time: TimeAs = _setting(TimeAs.CLOCK, What.CHOICE, choices=TimeAs)
+    chart_time_every: float | None = _every(What.TIME, 1440)
+    chart_lines: bool = _setting(False, What.SWITCH)
+    chart_line_every: float | None = _every(What.TIME, 1440)
     probe_order: list[str] = field(
         default_factory=list, metadata={"rule": Rule(What.ORDER)}
     )
@@ -329,6 +321,13 @@ def load(settings: Settings, saved: dict[str, Any]) -> Settings:
         ends = (saved.get(f"{role}_chart_low"), saved.get(f"{role}_chart_high"))
         if f"{role}_chart_range" not in saved and ends != (None, None):
             saved = saved | {f"{role}_chart_range": Range.FIXED}
+    usual = Settings()
+    for key in ("chart_time", "chart_time_every", "chart_lines", "chart_line_every"):
+        # until 0.1.9 each chart had its own, so keep one that was changed
+        own = [saved[k] for k in (f"meat_{key}", f"ambient_{key}") if k in saved]
+        if key not in saved and own:
+            changes = [one for one in own if one != getattr(usual, key)]
+            saved = saved | {key: (changes or own)[0]}
     return replace(settings, **{
         key: rule.choices(saved[key]) if rule.choices else saved[key]
         for key, rule in RULES.items() if key in saved
