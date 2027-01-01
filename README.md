@@ -119,6 +119,25 @@ Each probe has a *High alarm triggered* and a *Too hot* binary sensor, and ambie
 have *Low alarm triggered*. Use them to switch on lights, speakers or a siren. A triggered
 sensor stays on until the alarm is dealt with, even if the probe's notifications are off.
 
+### AI assistants
+
+An AI assistant in Home Assistant, or one connected through the
+[MCP server](https://www.home-assistant.io/integrations/mcp_server/), can answer "how is the
+brisket doing?" and act on "tell me when it reaches 203". It gets tools for what you expose to it
+under **Settings → Voice assistants → Expose**:
+
+| To let it | Expose |
+|---|---|
+| See a probe and the cook | any Cook Manager entity of that probe |
+| Set, arm or disarm a probe's alarm | its *High alarm* or *High target*, and for the low alarm *Low alarm* or *Low target* |
+| Start a cook | *Start cook* |
+| End a cook, and undo that | *End cook* |
+
+If Home Assistant exposes new entities by itself, it has already exposed the alarm switches.
+Ending a cook disarms every alarm, including those of probes you didn't expose. The assistant is
+told when a probe isn't reporting, and when an alarm it armed wouldn't reach any phone. An MCP
+server that is set to read-only can only see.
+
 ### Polling
 
 ThermoWorks Cloud should fetch readings every 30 seconds, all the time. That is 2,880 requests

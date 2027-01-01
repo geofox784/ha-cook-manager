@@ -7,7 +7,6 @@ from typing import Any
 import probatio as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -15,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import CONF_LIMIT_ALERT, DOMAIN, SIGNAL_SETTINGS
-from .manager import Manager
+from .manager import Manager, running_manager
 from .settings import Level
 
 
@@ -26,17 +25,11 @@ def async_register(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, command)
 
 
-def _manager(hass: HomeAssistant) -> Manager | None:
-    entries = hass.config_entries.async_entries(DOMAIN)
-    loaded = entries and entries[0].state is ConfigEntryState.LOADED
-    return entries[0].runtime_data if loaded else None
-
-
 def _allowed(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> Manager | None:
     """Return the manager if this user may change settings, and otherwise say why not."""
-    if (manager := _manager(hass)) is None:
+    if (manager := running_manager(hass)) is None:
         connection.send_error(msg["id"], "not_running", "Cook Manager isn't running")
         return None
     # Someone who may only look at Cook Manager's entities may not change this either
@@ -58,7 +51,7 @@ def subscribe(
 
     @callback
     def send() -> None:
-        manager = _manager(hass)
+        manager = running_manager(hass)
         connection.send_message(websocket_api.event_message(
             msg["id"], manager.describe_settings() if manager else None
         ))

@@ -2,3 +2,7 @@
 pytest-homeassistant-custom-component==0.13.375
 home-assistant-frontend
 ruff
+# What Home Assistant's conversation integration needs, to test the tools for AI assistants
+gazetteer-matcher
+hassil
+home-assistant-intents
