@@ -145,20 +145,23 @@ async def test_alert_buttons(kitchen):
 
 async def test_pit_alert(kitchen):
     k = kitchen
-    await k.do("set_value", "number.pit_high_target", value=275)
+    await k.do("set_value", "number.pit_high_target", value=300)
     await k.do("set_value", "number.pit_high_alarm_warning_zone_time", value=2)
     await k.run(1, pit=250)
     await k.run(3, pit=290)
     assert k.phone[0].data["message"] == (
-        "It's above its high limit of 275°F, and has been for 2 min.")
+        "It's been in the warning zone for 2 min, close to its high limit of 300°F.")
     assert [a["title"] for a in k.phone[0].data["data"]["actions"]] == [
         "End cook", "Disarm this alarm"]
     assert k.state("binary_sensor.pit_high_alarm_triggered") == "on"
+    await k.run(1, pit=301)
+    assert k.phone[-1].data["message"] == (
+        "It reached its high limit of 300°F, and has been too hot for 3 min.")
     await k.run(1, pit=260)
     assert k.state("binary_sensor.pit_high_alarm_triggered") == "off"
-    await k.do("set_value", "number.pit_low_target", value=225)
+    await k.do("set_value", "number.pit_low_target", value=200)
     await k.run(1, pit=190)
-    assert k.phone[-1].data["message"] == "It's below its low limit of 225°F."
+    assert k.phone[-1].data["message"] == "It dropped to its low limit of 200°F."
     await k.tap("Disarm this alarm")
     assert k.state("switch.pit_low_alarm") == "off" and k.state("switch.pit_high_alarm") == "on"
 
@@ -425,7 +428,7 @@ async def test_set_target_on_chosen_probes(kitchen):
         DOMAIN, "set_target", {"device_id": [red.id], "temperature": 165}, blocking=True)
     assert k.state("number.red_high_target") == "165.0"
     assert k.state("switch.red_high_alarm") == "on"
-    assert k.state("number.pit_high_target") == "275.0"
+    assert k.state("number.pit_high_target") == "300.0"
 
 
 async def test_missing_source_is_reported(kitchen):
@@ -716,7 +719,11 @@ def test_the_card_explains_every_setting():
     text = source.split("const TEXT = {")[1].split("\n};")[0]
     named = set(re.findall(r"^  (\w+): \[", text, re.M))
     rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", source))))
-    assert named == rows == set(RULES) - {"presets"}
+    charts = {key for key in RULES if "_chart_" in key}
+    same = {key.split("_chart_")[1] for key in charts}
+    assert named == rows == set(RULES) - {"presets", "smoker_presets", "probe_order"} - charts
+    chart = source.split("const CHART_TEXT = {")[1].split("\n};")[0]
+    assert set(re.findall(r"^  (\w+): \[", chart, re.M)) == same
 
 
 async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
@@ -737,6 +744,28 @@ async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
     assert all(registry.async_get(e) for e in low)
     assert float(k.state("number.pit_low_alarm_warning_zone")) == 25
     assert not (await card.ask("probe/change", device_id=pit, color="pink"))["success"]
+
+
+async def test_probe_can_be_renamed_without_a_reload(kitchen, card):
+    k = kitchen
+    manager = k.entry.runtime_data
+    await k.do("set_value", "number.red_high_target", value=150)
+    red = er.async_get(k.hass).async_get("number.red_high_target").device_id
+    registry = dr.async_get(k.hass)
+    registry.async_update_device(red, name_by_user="Probe 1")
+    for name, now in (("  Chicken ", "Chicken"), ("Burger", "Burger")):
+        assert (await card.ask("probe/change", device_id=red, name=name))["success"]
+        await k.hass.async_block_till_done()
+        device = registry.async_get(red)
+        assert (device.name, device.name_by_user) == (now, None)
+    assert card.settings[-1]["probes"][red]["first_name"] == "Red"
+    assert k.entry.runtime_data is manager
+    await k.run(1, red=151)
+    assert k.titles == ["Burger is at 151°F"]
+    assert not (await card.ask("probe/change", device_id=red, name="x" * 51))["success"]
+    assert (await card.ask("probe/change", device_id=red, name=""))["success"]
+    await k.hass.async_block_till_done()
+    assert registry.async_get(red).name == "Red"
 
 
 async def test_phone_can_be_added_from_the_card(kitchen, card, hass_admin_user):

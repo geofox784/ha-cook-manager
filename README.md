@@ -40,17 +40,25 @@ cards:
   - type: custom:cook-manager-card
 ```
 
-The chart starts on *This cook* during a cook. Another time picked from the list above it is
-remembered separately on each device.
+The clock above each chart sets how much time it shows. It starts on *This cook* during a cook, and
+another pick is remembered on each device. The arrows beside it set which temperatures it shows:
+everything, only the readings, a fixed range or, for ambient probes, from 10° below the low alarm to
+10° above the high one. The cog has the chart's other settings: clock time or time since the start of
+the cook, vertical lines, and how far apart the lines and times are.
+
+The cog above the probes has everything about them: names, colors, presets, lost contact and what the
+tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use it too.
+Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for a moment
+first. On a phone, a row above the charts shows all current temperatures.
 
 Each probe's arrow points sideways while the temperature is level, and turns further up or down the
-faster it changes. A triggered alarm turns its probe red. A probe that stopped reporting shows
+faster it changes. You can hide it. A food probe says *Almost done!* from 10° before its target. A triggered alarm turns its probe red. A probe that stopped reporting shows
 ---- instead of a number, with when it was last seen. The card follows Home Assistant's light or
 dark theme.
 
-The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
-integration, so they apply on all devices and when no dashboard is open. It also switches
-a probe between food and air, changes its color and adds phones. *Configure* has the rest of the
+The gear at the top has the settings for alerts, cooks and the layout, and adds phones. Every setting
+has an ⓘ that explains it. They are saved in the integration, so they apply on all devices and when no
+dashboard is open. *Configure* has the rest of the
 setup: the gateway, the polling interval and removing phones.
 
 ## How it behaves
@@ -72,8 +80,8 @@ These are the defaults. The gear can change the temperatures and times.
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
 | **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and smoker alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a food probe's target |
-| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row in the warning zone, which is anything nearer than that. The chart shades the zone and draws a dashed line where the immediate alert starts. Change the zone with the button next to each ambient alarm on the card. Its reminders stop when the temperature is back in range |
-| **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
+| **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off behind the probes' cog. Its reminders stop when the temperature is back out of the zone |
+| **Low alarms** | are only for ambient probes, and wait until the probe has been above the warning zone |
 | **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
 
@@ -89,19 +97,24 @@ that off too, and the card still has *Undo*.
 Each phone has an *Alerts to …* switch on the Cook Manager device, so automations can change who
 gets alerts. The card warns you when every phone is off.
 
-### Food presets
+### Presets
 
-Pick a cut or doneness beside a food probe's target to set its target. You can add your own behind the gear.
+Pick a cut or doneness beside a food probe's target to set its target. You can add your own behind the probes' cog.
 The built-in ones are finished temperatures: doneness from
 [ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe minimums
 from [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
 and higher ones that are usual for barbecue cuts. Rare to medium steak is below the 145 °F that
 FoodSafety.gov advises.
 
+An ambient probe has a list of smoker temperatures under its reading. Picking 250 °F sets and arms
+the high alarm at 300 °F and the low alarm at 200 °F. You can add your own behind the probes' cog, and change
+how far the alarms are from them. The built-in ones follow
+[Smoked BBQ Source's chart](https://www.smokedbbqsource.com/smoking-times-temperatures).
+
 ### Lost contact
 
 Every time a probe with an armed alarm stops reporting, you get an alert. *Lost contact* behind the
-card's gear, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose the mode that
+probes' cog, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose the mode that
 the probe is set to in the ThermoWorks app:
 
 | Mode | Reports at a steady temperature | Alerts after | Failed reports allowed |
@@ -179,3 +192,10 @@ data:
 
 `engine.py` has all the cooking logic, `settings.py` every setting, and neither has
 Home Assistant imports, so tests simulate whole cooks. Run `pip install -r requirements-test.txt`, then `pytest` and `ruff check .`.
+
+## License
+
+Cook Manager is free for personal and other noncommercial use, under the
+[PolyForm Strict License 1.0.0](LICENSE). You may not sell, change or share it. Versions up to 0.1.7
+were released under the MIT license, which still applies to them. To help, see
+[CONTRIBUTING.md](CONTRIBUTING.md).

@@ -22,7 +22,7 @@ GATEWAY_LATE = 30.0  # this long before the gateway counts as silent, it is alre
 STEADY = 1.0  # a report after a smaller change was sent on the probe's timer
 STEADY_REPORTS = 3  # this many in a row show which mode a probe is in
 HYSTERESIS = 2.0
-AMBIENT_WINDOW = 25.0
+AMBIENT_ZONE = 25.0
 AMBIENT_DELAY = 3 * 60
 OLD_AMBIENT_DELAY = 10 * 60  # the default before 0.1.5
 
@@ -94,7 +94,7 @@ class Notify:
     reason: EndReason | None = None
     about: Kind | None = None  # what was handled
     mode: Mode | None = None  # the mode a probe seems to be in
-    past_for: float = 0.0  # how long the reading has been past the target
+    past_for: float = 0.0  # how long the reading has been in the warning zone or past the target
     reminder: bool = False
 
 
@@ -104,7 +104,7 @@ _PROBE_SAVED = (
     "seen", "contact", "mode", "custom_after", "suggested",
 )
 _ALARM_SAVED = (
-    "armed", "target", "window", "delay", "ready", "triggered", "far", "since",
+    "armed", "target", "zone", "delay", "ready", "triggered", "far", "since",
     "reminded", "number",
 )
 _COOK_SAVED = (
@@ -136,17 +136,17 @@ def _upgrade(saved: dict[str, Any]) -> dict[str, Any]:
 
 @dataclass
 class Alarm:
-    """A high or low alarm. Meat alarms have no window or delay, so they trigger at the target."""
+    """A high or low alarm. Meat alarms have no warning zone, so they trigger at the target."""
 
     kind: Kind
     target: float
     armed: bool = False
-    window: float = 0.0  # this far past the target, it triggers at once
-    delay: float = 0.0  # nearer than that, only after this many seconds in a row
+    zone: float = 0.0  # the warning zone starts this far before the target
+    delay: float = 0.0  # in the zone, it triggers after this many seconds in a row
     ready: bool = True  # hasn't triggered since the reading was last on the safe side
     triggered: bool = False  # going off, until it's dealt with
-    far: bool = False  # already triggered for being past the window
-    since: float | None = None  # when the reading went past the target
+    far: bool = False  # already triggered for reaching the target
+    since: float | None = None  # when the reading went into the zone, or past the target
     reminded: float = 0.0  # when the last alert or reminder was sent
     number: int = 0  # counts changes, so the buttons of old notifications can be told apart
 
@@ -186,10 +186,10 @@ class Probe:
     history: deque[tuple[float, float]] = field(default_factory=deque)
 
     def __post_init__(self) -> None:
-        """Give ambient alarms their usual window and time."""
+        """Give ambient alarms their usual warning zone."""
         if self.role is Role.AMBIENT:
             for alarm in self.alarms:
-                alarm.window, alarm.delay = AMBIENT_WINDOW, AMBIENT_DELAY
+                alarm.zone, alarm.delay = AMBIENT_ZONE, AMBIENT_DELAY
 
     @property
     def alarms(self) -> list[Alarm]:
@@ -287,7 +287,8 @@ class Engine:
         for probe_id, saved in data.get("probes", {}).items():
             if probe := self.probes.get(probe_id):
                 saved = _upgrade(saved)
-                usual = [(alarm.window, alarm.delay) for alarm in probe.alarms]
+                usual = [(alarm.zone, alarm.delay) for alarm in probe.alarms]
+                before = "zone" not in saved["high"]  # 0.1.7 or older
                 for target, keys, values in (
                     (probe, _PROBE_SAVED, saved),
                     (probe.high, _ALARM_SAVED, saved["high"]),
@@ -296,15 +297,25 @@ class Engine:
                     for key in keys:
                         if key in values:
                             setattr(target, key, values[key])
-                for alarm, (window, delay) in zip(probe.alarms, usual, strict=True):
+                for side in ("high", "low"):
+                    if "window" in saved[side]:
+                        getattr(probe, side).zone = saved[side]["window"]
+                for alarm, (zone, delay) in zip(probe.alarms, usual, strict=True):
                     # Meat alarms have neither, so a probe that was meat gets the usual ones
-                    was_meat = not alarm.window and not alarm.delay if old else (
+                    was_meat = not alarm.zone and not alarm.delay if old else (
                         saved.get("role") != probe.role
                     )
                     if was_meat:
-                        alarm.window, alarm.delay = window, delay
+                        alarm.zone, alarm.delay = zone, delay
                     elif old and alarm.delay == OLD_AMBIENT_DELAY:
                         alarm.delay = AMBIENT_DELAY
+                    if before and not was_meat and probe.role is Role.AMBIENT:
+                        # The zone used to start at the target. Keep alerting at the same readings
+                        way = 1 if alarm.kind is Kind.HIGH_ALARM else -1
+                        alarm.target = min(
+                            max(alarm.target + way * alarm.zone, saved_settings.LOWEST_TARGET),
+                            self.settings.max_target,
+                        )
                 probe.mode = Mode(probe.mode)
                 probe.suggested = Mode(probe.suggested) if probe.suggested else None
 
@@ -460,8 +471,12 @@ class Engine:
             return [Notify(Kind.HOT_NO_ALARM, p.id, p.value)] if p.notify else []
         return self._auto_start(now)
 
+    def zone(self, alarm: Alarm) -> float:
+        """Return how far before an alarm's target its warning zone starts, if it has one."""
+        return alarm.zone if self.settings.warning_zone else 0.0
+
     def _check_alarm(self, p: Probe, alarm: Alarm, now: float) -> list[Notify]:
-        """Trigger an armed alarm if the reading is past its target.
+        """Trigger an armed alarm if the reading reached its target, or stayed in its zone.
 
         It has to be "ready", which means it hasn't triggered since the reading was last on the
         safe side. That is saved, so a target reached during an outage or a restart still
@@ -470,7 +485,8 @@ class Engine:
         assert p.value is not None
         if not alarm.armed:
             return []
-        past = alarm.past(p.value)
+        zone = self.zone(alarm)
+        past = alarm.past(p.value) + zone  # the start of the zone
         if past < 0:
             alarm.since = None
             if past <= -HYSTERESIS:
@@ -480,11 +496,11 @@ class Engine:
             return []
         if alarm.since is None:
             alarm.since = now
-        far = past > alarm.window
+        far = past >= zone
         if alarm.ready:
             due = far or now - alarm.since >= alarm.delay
-        else:  # it alerted for the time in the window, and now it's past the window too
-            due = far and alarm.triggered and alarm.window > 0 and not alarm.far
+        else:  # it alerted for the time in the zone, and now it reached the target too
+            due = far and alarm.triggered and zone > 0 and not alarm.far
         if not due:
             return []
         alarm.ready, alarm.triggered, alarm.far, alarm.reminded = False, True, far, now
@@ -526,7 +542,7 @@ class Engine:
                 else self.settings.ambient_reminder_every
             )
             for alarm in p.alarms:
-                if p.fresh(now):  # the time in the window can run out between two readings
+                if p.fresh(now):  # the time in the zone can run out between two readings
                     notes += self._check_alarm(p, alarm, now)
                 if (
                     alarm.triggered and self.settings.reminders
@@ -751,7 +767,7 @@ class Engine:
     ) -> list[Notify]:
         """Change an ambient probe's low alarm. Arming it starts a cook too.
 
-        It waits until the probe has been above the target.
+        It waits until the probe has been above its warning zone.
         """
         p = self.probes[probe_id]
         return self._change(p, p.low, now, armed, target) + self._armed(p, armed, now)
@@ -785,7 +801,7 @@ class Engine:
             alarm.ready = True
             self._reset_almost(p, now)
         else:
-            alarm.ready = current is not None and current > alarm.target
+            alarm.ready = current is not None and alarm.past(current) + self.zone(alarm) < 0
         notes = self._check_alarm(p, alarm, now) if current is not None and p.in_use else []
         if had_triggered and not alarm.triggered:
             notes.append(Notify(Kind.HANDLED, p.id, about=alarm.kind))

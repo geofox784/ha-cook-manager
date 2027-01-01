@@ -249,7 +249,8 @@ class SetAlarmTool(_CookTool):
             sides.append("low")
             about_side += (
                 " The low alarm is for when a smoker, grill or oven gets too cold, and only "
-                f"these have one: {', '.join(low_names)}."
+                f"these have one: {', '.join(low_names)}. Their alarms can also trigger a little "
+                "before the target, when the temperature stays in the warning zone next to it."
             )
         self.parameters = vol.Schema({
             vol.Required("probes", description="The names of the probes to change"): vol.All(

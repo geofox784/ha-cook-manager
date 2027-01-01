@@ -1,25 +1,23 @@
 /* Cook Manager card. No dependencies, no build step. One layout that adapts to its own width. */
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
-const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "#111111", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
-const STORE = "cook-manager-card-window";
-const COOK_STORE = "cook-manager-card-cook-window";
+const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--cook-manager-black)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
+const STORE = "cook-manager-card-times";
 /* The dropout modes, for the info window: how often a probe reports at a steady temperature, how
    long it may be silent, and how many failed reports that allows. Keep in step with engine.py. */
 const MODES = { rfx_1: ["1°", "30 s", "75 s", "0"], rfx_1_5: ["1.5°", "60 s", "2 min", "0"], rfx_3: ["3°", "3 min", "4 min", "0"], custom: ["Custom", "", "Your choice", ""] };
-/* The settings behind the gear: names and explanations. What they may be, their values and their
+/* The settings behind the gear and the probes' cog: names and explanations. What they may be, their values and their
    defaults come from settings.py, which has every one of these keys. */
-const FIT = "Leave it empty to fit the readings and targets.";
 const TEXT = {
   alert_meat: ["Food reaches its target", "Also covers its reminders. Off means that only this card and Home Assistant show it."],
   alert_ambient: ["Smoker too hot or too cold", "The high and low alarms of ambient probes, and their reminders. Off means that only this card and Home Assistant show them."],
-  alert_almost_done: ["Almost done alert", "Comes a few degrees before a food probe's target. Set how many below."],
+  alert_almost_done: ["Almost done alert", "Comes a few degrees before a food probe's target. Choose Off if you don't want it."],
   almost_degrees: ["Almost done alert, before target", "How far before a food probe's target the almost done alert comes."],
   alert_hot_no_alarm: ["Hot probe with no alarm", "Comes when a food probe is heating up and has no alarm, and offers to set one."],
   reminders: ["Remind me", "Repeats the alert of a triggered alarm until you deal with it. This covers food and smoker alarms."],
   reminder_every: ["Food reminders, every", "The time between reminders about food that reached its target."],
   ambient_reminder_every: ["Smoker reminders, every", "The time between reminders while the smoker is out of range. They stop when it's back in range."],
   raise_by: ["Raise button", "How much the raise button on a food alert adds to the target."],
-  alert_probe_silent: ["Probe stopped reporting", "Only for probes with an armed alarm. Lost contact, further down, sets how long a probe may be silent."],
+  alert_probe_silent: ["Probe stopped reporting", "Only for probes with an armed alarm. Lost contact, behind the cog above the probes, sets how long a probe may be silent."],
   alert_gateway: ["Gateway lost", "Also covers all probes going silent at once. Alarms can't sound until contact is back."],
   alert_mode: ["Probe seems to be in another mode", "Sent when a probe's reports don't fit its dropout setting. This card shows it too."],
   alert_cook_ended: ["Cook ended", "Sent when a cook ends by itself, or when you end it from one alert while other alarms are armed. Turning this off doesn't stop cooks from ending. This card also has Undo."],
@@ -36,29 +34,43 @@ const TEXT = {
   outage_end: ["Probes and gateway both silent for", "Ends the cook when nothing at all is heard, as in an internet or power outage. The cook may well still be going, so this waits longer than for probes that were put away."],
   no_alarm_end: ["All alarms disarmed for", "Counts from when the last alarm of any kind is disarmed. Choose longer if you disarm one well before arming the next."],
   rate_window: ["Rate of rise averages over", "Short follows burgers and steak quickly. Long is steadier for brisket. It takes almost half of this time to show anything."],
-  rate_per: ["Show rate of rise", "Only changes this card. The entity is always per hour."],
+  show_rate: ["Show rate of rise", "The arrow and number under each probe's name."],
+  rate_per: ["Rate of rise per", "Only changes this card. The entity is always per hour."],
   fine_steps: ["1° steps for − and +", "One tap of the − or + beside a target goes to the next multiple of 5°. Turn this on to change targets by 1° instead. You can type any target either way."],
   max_target: ["Highest target", "The most you can enter as a target. Raise it for a pizza oven."],
-  meat_chart_low: ["Food chart from", FIT],
-  meat_chart_high: ["Food chart to", FIT],
-  ambient_chart_low: ["Ambient chart from", FIT],
-  ambient_chart_high: ["Ambient chart to", FIT],
+  whole_degrees: ["Whole degrees", "Shows 201° instead of 201.3°. A food probe shows its target only once it has really reached it, so 202.9° is still 202°."],
+  layout: ["Charts on a wide screen", "To the right of the probes, which are then stacked on the left, or above them. Phones always have the charts above."],
+  smoker_margin: ["Alarms on each side, by", "A smoker preset sets the high alarm this far above its temperature and the low alarm this far below it. The warning zone is the last part before each alarm."],
+  warning_zone: ["Warning zone", "Also alerts when the smoker stays close to a limit for a few minutes. If this is off, a smoker alarm only triggers at its limit. The button next to each smoker alarm sets its zone."],
 };
-/* Settings of one probe. The last four are in the warning zone's drawing too. */
+/* The same settings for each chart, behind its own cog. */
+const CHART_TEXT = {
+  range: ["Temperatures shown", "Fit all shows every reading and alarm. Fit readings zooms in on the readings. Near alarms goes from just below the low alarm to just above the high one. Fixed range is what you enter."],
+  margin: ["Past the alarms by", "How far below the low alarm and above the high one the chart goes. Without an armed alarm on one side, that side fits the readings."],
+  low: ["From", "Leave it empty to fit the readings and alarms on this side."],
+  high: ["To", "Leave it empty to fit the readings and alarms on this side."],
+  step: ["Temperature lines, every", "Leave it empty to fit the chart's height."],
+  time: ["Show time as", "Clock time, or the time since the cook started. Without a cook the chart shows clock time."],
+  time_every: ["Times along the bottom, every", "Leave it empty to fit the chart's width. If they would overlap, some are left out."],
+  lines: ["Vertical lines", "Lines that mark the time in the chart."],
+  line_every: ["Vertical lines, every", "Leave it empty to draw one at each time along the bottom."],
+};
+/* Settings of one probe. The last four are behind the button next to a smoker alarm. */
 const PROBE_TEXT = {
   role: ["Measures", "Food probes have a target. Air probes watch the smoker or oven, and have a high and a low alarm. Check the probe's targets after changing this."],
   color: ["Color", "The probe's color on this card and in the charts."],
   notifications: ["All alerts about this probe", "Off stops every alert about this probe on all phones: its alarms and reminders, almost done, hot with no alarm, too hot for the probe, stopped reporting and another mode. This card still shows them."],
   limit_alert: ["Too hot for the probe", "Sent once when the probe reaches the most it can take. Set that temperature with Change probe, under Settings, Devices & services."],
-  high_window: ["High alarm: immediate past", "How far above the limit an alert is immediate. Nearer than that is the warning zone."],
-  high_delay: ["High alarm: in warning zone for", "How long in a row it can be in the warning zone before an alert."],
-  low_window: ["Low alarm: immediate past", "How far below the limit an alert is immediate. Nearer than that is the warning zone."],
-  low_delay: ["Low alarm: in warning zone for", "How long in a row it can be in the warning zone before an alert. It lets you open the lid."],
+  high_window: ["High alarm: zone starts before it by", "How far below the high alarm the warning zone starts."],
+  high_delay: ["High alarm: alert in the zone after", "How long in a row it can be in the warning zone before an alert."],
+  low_window: ["Low alarm: zone starts before it by", "How far above the low alarm the warning zone starts."],
+  low_delay: ["Low alarm: alert in the zone after", "How long in a row it can be in the warning zone before an alert. It lets you open the lid."],
 };
-const LEVELS_HELP = "Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
+const LEVELS_HELP = "Each alert can be turned off. Regular follows the phone's own sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb.";
 const PRESETS_HELP = "Pick a preset beside a food probe's target to set it. Your own come first in that list. Meat keeps warming a little after you take it off the heat, so you may want a target a few degrees lower.";
+const SMOKER_HELP = "Pick one under the smoker's temperature to set and arm its high and low alarms around it. Your own come first in that list.";
 const LEVELS = ["off", "regular", "critical"];
-const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Per hour", minute: "Per minute", meat: "Food", ambient: "Air (smoker or oven)" };
+const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Hour", minute: "Minute", meat: "Food", ambient: "Air (smoker or oven)", fit: "Fit all", readings: "Fit readings", alarms: "Near alarms", fixed: "Fixed range", clock: "Clock time", elapsed: "Time since start", above: "Above the probes", beside: "Beside the probes" };
 const NS = "http://www.w3.org/2000/svg";
 
 const el = (tag, props = {}, ...kids) => {
@@ -78,10 +90,7 @@ const svg = (tag, attrs, text) => {
   return node;
 };
 const icon = (name) => el("ha-icon", { icon: `mdi:${name}` });
-/* Black gets a thin outline in the theme's text color, so that it shows on a dark card too. */
-const EDGE = "var(--primary-text-color)";
-const dark = (color) => color === COLORS.black;
-const dot = (color) => el("span", { className: dark(color) ? "dot edge" : "dot", style: `background:${color}` });
+const dot = (color) => el("span", { className: "dot", style: `background:${color}` });
 const num = (state) => {
   const v = state ? parseFloat(state.state) : NaN;
   return Number.isFinite(v) ? v : null;
@@ -109,14 +118,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .sub .link { margin: -10px 0 -10px -8px; }
 .sub span { margin-right: 8px; }
 .edit { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
-.edit input, .range select, .drop select, .drop input, .set select, .set input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
+.edit input, .drop select, .drop input, .set select, .set input { height: 44px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 10px; padding: 0 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
 .gear { min-width: 44px; min-height: 44px; border-radius: 10px; color: var(--secondary-text-color); }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 4px 14px; border: 1px solid var(--error-color); border-radius: 12px; font-size: 14px; min-height: 44px; }
 .presets { cursor: pointer; }
 .pick { position: relative; width: 36px; height: 44px; display: grid; place-items: center; flex: none; border-radius: 10px; color: var(--secondary-text-color); }
-.zone { width: 44px; height: 44px; flex: none; border-radius: 10px; color: var(--secondary-text-color); font-size: 12px; line-height: 1.2; }
+.zone { width: 44px; height: 44px; flex: none; box-sizing: border-box; border: solid transparent; border-width: 3px 0; border-radius: 12px; background: var(--secondary-background-color) padding-box; color: var(--secondary-text-color); font-size: 12px; line-height: 1.2; }
 .zone b { display: block; font-size: 14px; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
 .pick select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.smoker { field-sizing: content; justify-self: start; max-width: 100%; box-sizing: border-box; height: 44px; margin-top: 8px; padding: 0 8px; border: 1px solid var(--divider-color); border-radius: 10px; background: var(--card-background-color, none); color: inherit; font: inherit; font-size: 16px; }
 .pick:focus-within { outline: 2px solid var(--primary-color); }
 .presets option, .presets optgroup { color: var(--primary-text-color); background: var(--card-background-color, #fff); }
 dialog { width: min(560px, 100vw); max-width: 100vw; max-height: min(860px, 100dvh); box-sizing: border-box; padding: 0; border: 0; border-radius: 16px; background: var(--card-background-color, #fff); color: var(--primary-text-color); }
@@ -138,6 +148,8 @@ dialog[open] { display: flex; flex-direction: column; }
 .set .value input::placeholder { font-size: 14px; }
 .set .value.wide { flex: 1; }
 .set .value.wide input:first-child { flex: 1 1 60px; min-width: 0; }
+.set.named { gap: 10px; }
+.set.named input { flex: 1; min-width: 0; }
 .set .value span { min-width: 24px; color: var(--secondary-text-color); }
 .set .tip { bottom: auto; top: calc(100% - 4px); }
 .set .bad { flex: 1 1 100%; color: var(--error-color); padding-bottom: 6px; }
@@ -147,7 +159,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .switch[aria-checked="true"] { background: var(--primary-color); }
 .switch[aria-checked="true"]::after { left: 23px; }
 .small { width: min(420px, 100vw - 32px); }
-.small .info { display: none; }
+.plain .info { display: none; }
 .small .sheet { padding-top: 12px; }
 .small p { margin: 0; }
 @media (max-width: 600px) { dialog:not(.small) { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; } }
@@ -184,13 +196,16 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe .dot { width: 24px; height: 24px; }
 .probe .hint { grid-column: 1 / -1; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
-.dot { width: 18px; height: 18px; border-radius: 50%; flex: none; box-sizing: border-box; }
-.edge { border: 1.5px solid var(--primary-text-color); }
+.dot { display: block; width: 18px; height: 18px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.probe { position: relative; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.probe.drag { z-index: 3; cursor: grabbing; background: var(--card-background-color, #fff); box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.probe .bad { grid-column: 1 / -1; color: var(--error-color); font-size: 14px; }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
-.who { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.temp { margin-top: 10px; font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.more { display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; text-align: left; }
+.temp { display: block; margin-top: 10px; font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hit .temp { color: var(--error-color); }
 .old .temp { color: var(--secondary-text-color); }
 .rate { display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -206,18 +221,28 @@ dialog[open] { display: flex; flex-direction: column; }
 .bell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; border-radius: 10px; color: var(--secondary-text-color); font-size: 14px; line-height: 1.25; --mdc-icon-size: 20px; }
 .bell small { display: block; font-size: 13px; font-weight: 400; }
 .bell[aria-pressed="true"] { color: var(--primary-text-color); font-weight: 600; }
-.bell.ringing, .bell.ringing small { color: var(--error-color); font-weight: 600; }
+.bell.ringing, .bell.ringing small, .bell.soon small { color: var(--error-color); font-weight: 600; }
 .step { width: 44px; height: 44px; border-radius: 10px; background: var(--secondary-background-color); font-size: 22px; line-height: 1; flex: none; }
 .target { width: 62px; height: 44px; box-sizing: border-box; text-align: center; border: 1px solid var(--divider-color); border-radius: 10px; background: none; font-size: 16px; font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
 .target::-webkit-inner-spin-button, .target::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .idle, .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--secondary-text-color); font-size: 14px; }
-.idle { grid-column: 1 / -1; }
+.idle { grid-column: 1 / -1; order: 1000; }
 .chip { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--divider-color); border-radius: 22px; color: var(--primary-text-color); }
-.range { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--secondary-text-color); }
-.range select { min-width: 130px; }
 .charts { display: grid; gap: 8px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-content: start; min-width: 0; }
-.chart h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; display: flex; gap: 12px; justify-content: space-between; }
-.chart h3 span { font-weight: 400; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; text-align: right; }
+.chead { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; }
+.chead h3 { margin: 0 auto 0 0; font-size: 14px; font-weight: 600; }
+.chead .at { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; text-align: right; }
+.chead .at:not(:empty) ~ * { display: none; }
+.quick { position: relative; min-width: 0; height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 4px; border-radius: 10px; color: var(--secondary-text-color); --mdc-icon-size: 18px; }
+.quick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.quick:focus-within { outline: 2px solid var(--primary-color); }
+.now-row { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 4px; overflow-x: auto; }
+.now-row button { flex: none; display: flex; align-items: center; gap: 5px; min-height: 44px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.now-row .dot { width: 14px; height: 14px; }
+.now-row .hit { color: var(--error-color); }
+.now-row .old { color: var(--secondary-text-color); }
+@container (min-width: 600px) { .now-row { display: none; } }
 .plot { height: 170px; touch-action: pan-y; }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .plot text { fill: var(--secondary-text-color); font-size: 12px; }
@@ -226,9 +251,11 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .foot .pick { margin-left: 4px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .temp { margin-left: -24px; font-size: 26px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .temp { margin-left: -24px; font-size: 26px; } .smoker { margin-left: -24px; width: 90px; max-width: none; padding: 0 2px 0 6px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
+@container (min-width: 900px) { .beside { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: 24px; } .beside .side { order: -1; } .beside .probes { grid-template-columns: minmax(0, 1fr); } .beside .charts { grid-template-columns: minmax(0, 1fr); } .beside .plot { height: 260px; } }
+.side { display: grid; gap: 4px; align-content: start; }
 [hidden] { display: none !important; }
 `;
 
@@ -237,9 +264,8 @@ class CookManagerCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._history = {};
-    this._minutes = read(STORE) ?? 120;
     this._sources = {}; // what each probe reads, kept while Home Assistant restarts
-    this._cookChoice = read(COOK_STORE); // the time range picked during a cook: { cook, value }
+    this._times = read(STORE) ?? {}; // the time range picked for each chart: { idle, cook, value }
   }
 
   setConfig(config) { this._config = config; }
@@ -286,6 +312,8 @@ class CookManagerCard extends HTMLElement {
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
+    // Black can't be seen on a dark card, so it is gray there
+    this.style.setProperty("--cook-manager-black", hass.themes?.darkMode ? "#666666" : "#111111");
     if (hass.connected === false) this._unfollow(); else this._follow();
     if (!old || old.entities !== hass.entities || old.devices !== hass.devices || !this._ids || this._moved()) this._discover();
     if (old && !Object.values(this._ids.all).some((id) => old.states[id] !== hass.states[id])) return;
@@ -325,7 +353,7 @@ class CookManagerCard extends HTMLElement {
       const device = this._hass.devices[id];
       return { id, ...d, name: device?.name_by_user || device?.name || "Probe", temperature: a.temperature, role: a.role, color: COLORS[a.color] ?? a.color };
     }).filter((p) => p.temperature)
-      .sort((a, b) => (a.role === "ambient") - (b.role === "ambient") || a.name.localeCompare(b.name));
+      .sort((a, b) => (a.role === "ambient") - (b.role === "ambient") || (a.rate_of_rise < b.rate_of_rise ? -1 : 1)); // their ids stay the same when they're renamed
     const key = JSON.stringify([hub, probes, phones]);
     if (this._ids && key === this._key) return;
     this._key = key;
@@ -345,16 +373,18 @@ class CookManagerCard extends HTMLElement {
   _build() {
     const { hub, probes } = this._ids;
     const root = this.shadowRoot;
-    const open = this._ui?.dialog.open && {
-      section: this._ui.sheet.querySelector("details[open]")?.dataset.title, top: this._ui.sheet.scrollTop,
-    };
+    const open = this._ui?.sheets.filter((s) => s.dialog.open).map((s) => ({
+      title: s.title, section: s.sheet.querySelector("details[open]")?.dataset.title, top: s.sheet.scrollTop,
+    }))[0];
+    // Renaming a probe rebuilds the card, maybe while the next name is being typed
+    const typing = this.shadowRoot.activeElement, name = typing?.dataset.probe && { id: typing.dataset.probe, value: typing.value, from: typing.selectionStart, to: typing.selectionEnd };
     this._resize?.disconnect();
     if (!hub.cook_active) {
       root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {}, "Add the Cook Manager integration first, under Settings, Devices & services."));
       this._ui = null;
       return;
     }
-    const ui = this._ui = { probes: {}, steppers: [], drops: [], rows: [], presets: [], zones: [], dialogs: [] };
+    const ui = this._ui = { probes: {}, steppers: [], drops: [], rows: [], presets: [], own: [], zones: [], dialogs: [], sheets: [], names: [] };
     ui.title = el("b"); ui.sub = el("span");
     ui.change = el("button", { className: "link", textContent: "Change", ariaLabel: "Change the start time", onclick: () => this._editStart(ui.edit.hidden) });
     ui.start = el("input", { type: "datetime-local", ariaLabel: "Start time" });
@@ -364,47 +394,60 @@ class CookManagerCard extends HTMLElement {
       el("button", { className: "link", textContent: "Cancel", onclick: () => this._editStart(false) }));
     ui.undo = el("button", { className: "link", textContent: "Undo end of cook", onclick: () => this._call(hub.undo_end, "press") });
     ui.main = el("button", { className: "main", onclick: () => this._startOrEnd() });
-    ui.gear = el("button", { className: "gear", ariaLabel: "Settings", title: "Settings", onclick: () => this._openSettings() }, icon("cog"));
+    ui.gear = el("button", { className: "gear", ariaLabel: "Settings", title: "Settings", onclick: () => this._open(ui.settings) }, icon("cog"));
     ui.noteText = el("span");
-    ui.noteOpen = el("button", { className: "link", textContent: "Open settings", onclick: () => this._openSettings() });
+    ui.noteOpen = el("button", { className: "link", textContent: "Open settings", onclick: () => this._open(ui.settings) });
     ui.note = el("div", { className: "note", hidden: true }, ui.noteText, ui.noteOpen);
     ui.idle = el("div", { className: "idle" }, "Not in use:");
     const tiles = probes.map((p) => this._buildProbe(p));
-    ui.range = el("select", {
-      ariaLabel: "Time shown in the charts",
-      onchange: () => {
-        const value = ui.range.value === "cook" ? "cook" : Number(ui.range.value);
-        if (this._on(hub.cook_active)) save(COOK_STORE, this._cookChoice = { cook: this._cook(), value });
-        else save(STORE, this._minutes = value);
-        this._load(); this._update();
-      },
-    }, ...[["cook", "This cook"], ...WINDOWS].map(([value, label]) => el("option", { value, textContent: label })));
-    ui.ranges = el("label", { className: "range" }, "Show", ui.range);
+    ui.now = el("div", { className: "now-row" }, ...probes.map((p) => {
+      const t = ui.probes[p.id];
+      t.brief = el("span");
+      return t.now = el("button", { ariaLabel: `Go to ${p.name}`, onclick: () => t.tile.scrollIntoView({ behavior: "smooth", block: "center" }) }, dot(p.color), t.brief);
+    }));
     this._charts = {};
     const charts = ["meat", "ambient"].filter((r) => probes.some((p) => p.role === r)).map((role) => {
-      const c = this._charts[role] = { probes: probes.filter((p) => p.role === role), note: el("span"), plot: el("div", { className: "plot" }) };
+      const c = this._charts[role] = { probes: probes.filter((p) => p.role === role), note: el("span", { className: "at" }), plot: el("div", { className: "plot" }) };
+      const name = role === "meat" ? "Food" : "Ambient", bad = el("div", { className: "bad", hidden: true });
+      const settings = this._chartDialog(role, name);
+      c.time = this._quick("clock-outline", `Time shown in the ${name.toLowerCase()} chart`, [["cook", "This cook"], ...WINDOWS], (value) => {
+        const active = this._on(hub.cook_active), picked = value === "cook" ? value : Number(value);
+        this._times[role] = { ...this._times[role], ...(active ? { cook: this._cook(), value: picked } : { idle: picked }) };
+        save(STORE, this._times);
+        this._load(); this._update();
+      });
+      c.range = this._quick("arrow-expand-vertical", `Temperatures shown in the ${name.toLowerCase()} chart`, this._ranges(role).map((value) => [value, CHOICES[value]]), (range) => {
+        this._change({ [`${role}_chart_range`]: range }, bad).then((saved) => { if (saved && range === "fixed") settings.showModal(); });
+      });
+      c.cog = el("button", { className: "gear", ariaLabel: `${name} chart settings`, title: "Chart settings", onclick: () => { this._update(); settings.showModal(); } }, icon("cog"));
       const point = (e) => { c.hover = e.clientX - c.plot.getBoundingClientRect().left; this._draw(role); };
       c.plot.addEventListener("pointerdown", point);
       c.plot.addEventListener("pointermove", point);
       c.plot.addEventListener("pointerleave", () => { c.hover = null; this._draw(role); });
       this._resize?.observe(c.plot);
-      return c.node = el("div", { className: "chart" }, el("h3", {}, role === "meat" ? "Food" : "Ambient", c.note), c.plot);
+      return c.node = el("div", { className: "chart" }, el("div", { className: "chead" }, el("h3", {}, name), c.note, c.time.node, c.range.node, c.cog), bad, c.plot);
     });
 
     const foot = el("div", { className: "foot" }, el("span", {}, "All food probes to"), this._presetPicker(hub.master_target, "Preset for all food probes"), ...this._stepper(hub.master_target, "target for all food probes"),
       el("button", { className: "apply", textContent: "Apply", onclick: () => this._call(hub.apply_to_all, "press") }));
 
+    this._buildSettings();
+    this._buildSetup(probes);
     root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {},
       el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.gear, ui.edit), ui.note,
-      el("div", { className: "body" },
-        el("div", { className: "charts" }, ui.ranges, ...charts),
-        el("div", { className: "probes" }, ...tiles, ui.idle)),
-      foot), this._buildSettings(probes), ...ui.dialogs);
-    if (open) {
-      const section = [...ui.sheet.children].find((d) => d.dataset.title === open.section);
-      if (section) section.open = true; else ui.sheet.firstChild.open = false;
-      ui.dialog.showModal();
-      requestAnimationFrame(() => { ui.sheet.scrollTop = open.top; });
+      ui.body = el("div", { className: "body" },
+        el("div", { className: "charts" }, ui.now, ...charts),
+        el("div", { className: "side" },
+          el("div", { className: "chead" }, el("h3", {}, "Probes"), ui.cog = el("button", { className: "gear", ariaLabel: "Probe settings", title: "Probe settings", onclick: () => this._open(ui.setup) }, icon("cog"))),
+          el("div", { className: "probes" }, ...tiles, ui.idle))),
+      foot), ...ui.dialogs);
+    const again = open && ui.sheets.find((s) => s.title === open.title);
+    if (again) {
+      for (const d of again.sheet.querySelectorAll("details")) d.open = d.dataset.title === open.section;
+      again.dialog.showModal();
+      requestAnimationFrame(() => { again.sheet.scrollTop = open.top; });
+      const input = name && ui.names.find((n) => n.p.id === name.id)?.input;
+      if (input) { input.value = name.value; input.focus(); input.setSelectionRange(name.from, name.to); }
     }
     this._update();
   }
@@ -414,7 +457,7 @@ class CookManagerCard extends HTMLElement {
     const alarm = (sw, target, triggered, label, preset, off = null) => {
       const text = el("small");
       const bell = el("button", { className: "bell", onclick: () => this._toggle(sw) }, el("ha-icon"), el("span", {}, label, text));
-      (t.alarms ??= []).push({ sw, triggered, bell, text });
+      (t.alarms ??= []).push({ sw, target, triggered, bell, text });
       return [el("div", { className: "alarm" }, bell, preset, off),
         el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`))];
     };
@@ -433,16 +476,89 @@ class CookManagerCard extends HTMLElement {
       this._update();
     } }, icon("close"), el("span", {}, "Remove?"));
     const food = p.role === "meat";
+    const info = () => this._info(p.temperature);
+    t.bad = el("div", { className: "bad", hidden: true });
     t.tile = el("div", { className: "probe" },
-      el("button", { className: "read", onclick: () => this._info(p.temperature) }, dot(p.color),
-        el("span", { className: "who" }, el("span", { className: "name", textContent: p.name }), t.status, t.temp)),
+      el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
+        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp), food ? "" : this._smokerPicker(p))),
       el("div", {},
         ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
         ...(!food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : [])),
-      t.hint);
+      t.hint, t.bad);
+    this._draggable(p, t);
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(p.color), p.name);
     this._ui.idle.append(t.chip);
     return t.tile;
+  }
+
+  /* Tiles are placed with CSS, so moving one never interrupts what it's doing. */
+  _sorted() {
+    const order = this._order ?? this._setting("probe_order") ?? [], { probes } = this._ids;
+    const place = (p) => { const i = order.indexOf(p.id); return i < 0 ? order.length + probes.indexOf(p) : i; };
+    return [...probes].sort((a, b) => place(a) - place(b));
+  }
+  _place() { this._sorted().forEach((p, i) => { this._ui.probes[p.id].tile.style.order = i; }); }
+  /* Drag with a mouse, or hold a finger on the tile first so that scrolling still works. */
+  _draggable(p, t) {
+    const { tile } = t;
+    let press = null, held = false, over = null, moved = false;
+    const begin = () => {
+      const box = tile.getBoundingClientRect();
+      held = moved = true; over = null;
+      press.dx = press.x - box.left; press.dy = press.y - box.top;
+      tile.setPointerCapture(press.id);
+      tile.classList.add("drag");
+      this._order = this._sorted().map((q) => q.id);
+      press.was = this._order.join();
+    };
+    const follow = (x, y) => {
+      tile.style.transform = "";
+      const under = this._ids.probes.find((q) => {
+        const other = this._ui.probes[q.id].tile, r = other.getBoundingClientRect();
+        return q !== p && !other.hidden && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      });
+      if (under && under !== over) { // once per visit, or tiles of different heights keep trading places
+        const to = this._order.indexOf(under.id);
+        this._order.splice(this._order.indexOf(p.id), 1);
+        this._order.splice(to, 0, p.id);
+        this._place();
+      }
+      over = under;
+      const box = tile.getBoundingClientRect();
+      tile.style.transform = `translate(${x - press.dx - box.left}px, ${y - press.dy - box.top}px)`;
+    };
+    const stop = async (keep) => {
+      clearTimeout(press?.timer);
+      const was = press?.was, dropped = held;
+      press = null; held = false;
+      if (!dropped) return;
+      tile.classList.remove("drag");
+      tile.style.transform = "";
+      const order = this._order;
+      if (keep && order.join() !== was) await this._change({ probe_order: order }, t.bad);
+      if (this._order === order) this._order = null;
+      this._place();
+    };
+    tile.addEventListener("pointerdown", (e) => {
+      moved = false;
+      if (e.button || press || e.target.closest("input, select, .step")) return;
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse" };
+      if (press.touch) press.timer = setTimeout(begin, 350);
+    });
+    tile.addEventListener("pointermove", (e) => {
+      if (press?.id !== e.pointerId) return;
+      if (!held) {
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) return;
+        if (press.touch) return void stop(false); // it's a scroll
+        begin();
+      }
+      follow(e.clientX, e.clientY);
+    });
+    tile.addEventListener("pointerup", () => stop(true));
+    tile.addEventListener("pointercancel", () => stop(false));
+    tile.addEventListener("touchmove", (e) => { if (held) e.preventDefault(); }, { passive: false });
+    tile.addEventListener("contextmenu", (e) => { if (press?.touch) e.preventDefault(); });
+    tile.addEventListener("click", (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
   }
 
   /* How long each probe may be silent. */
@@ -475,22 +591,18 @@ class CookManagerCard extends HTMLElement {
   }
 
   /* The gear. Every control saves at once, in the integration, so it applies on all devices. */
-  _openSettings() { this._update(); this._ui.dialog.showModal(); }
-  _buildSettings(probes) {
+  _open(sheet) { this._update(); sheet.dialog.showModal(); }
+  _sheet(title, ...kids) {
+    const dialog = this._dialog(title, "", ...kids), one = { title, dialog, sheet: dialog.lastChild };
+    this._ui.sheets.push(one);
+    return one;
+  }
+  _section(title, image, ...kids) { return el("details", { name: "cook-manager-settings", "data-title": title }, el("summary", {}, icon(image), title), el("div", { className: "group" }, ...kids)); }
+  _all(...keys) { return keys.map((k) => this._settingRow(k)); }
+  _buildSettings() {
     const ui = this._ui;
-    const ambient = probes.filter((p) => p.role === "ambient");
-    const heading = (p) => el("h4", {}, dot(p.color), p.name);
-    const all = (...keys) => keys.map((k) => this._settingRow(k));
-    const section = (title, image, ...kids) => el("details", { name: "cook-manager-settings", "data-title": title }, el("summary", {}, icon(image), title), el("div", { className: "group" }, ...kids));
+    const all = (...keys) => this._all(...keys);
     const phones = this._ids.phones.map((id) => this._entityRow(id, [null, "Automations can turn this on and off too. To take a phone off this list, use Configure, in Settings, Devices & services."]));
-    ui.own = el("div");
-    const name = el("input", { placeholder: "Name", ariaLabel: "Preset name", maxLength: 50 });
-    const temperature = el("input", { type: "number", inputMode: "decimal", step: "any", ariaLabel: "Preset temperature", placeholder: "Target" });
-    const bad = el("div", { className: "bad", hidden: true });
-    const add = async () => {
-      const one = { name: name.value.trim(), temperature: temperature.value === "" ? null : Number(temperature.value) };
-      if (await this._change({ presets: [...(this._setting("presets") ?? []), one] }, bad)) name.value = temperature.value = "";
-    };
     const more = el("select", { ariaLabel: "Add a phone", onchange: () => {
       const service = more.value;
       more.value = "";
@@ -500,28 +612,42 @@ class CookManagerCard extends HTMLElement {
     ui.more.node = el("div", { className: "set" }, el("span", { className: "label" }, "Add a phone"), el("div", { className: "value" }, more), ui.more.bad);
     ui.noPhones = el("p");
     const title = (text) => el("h4", {}, text);
-    const sheet = ui.sheet = el("div", { className: "sheet" },
-      section("Alerts", "bell-outline",
+    ui.settings = this._sheet("Settings",
+      this._section("Alerts", "bell-outline",
         title("Phones that get alerts"), ...phones, ui.noPhones, ui.more.node,
-        title("Temperature"), el("p", {}, LEVELS_HELP), ...all("alert_meat", "alert_ambient", "alert_almost_done", "almost_degrees", "alert_hot_no_alarm"),
-        title("Reminders"), ...all("reminders", "reminder_every", "ambient_reminder_every", "raise_by"),
-        title("Connection"), ...all("alert_probe_silent", "alert_gateway", "alert_mode"),
+        title("Temperature"), el("p", {}, LEVELS_HELP), ...all("alert_meat", "alert_ambient", "alert_almost_done", "almost_degrees", "raise_by", "alert_hot_no_alarm"),
+        title("Reminders"), ...all("reminders", "reminder_every", "ambient_reminder_every"),
+        title("Connection"), ...all("alert_probe_silent", "alert_gateway", "gateway_after", "alert_mode"),
         title("Cook"), ...all("alert_cook_ended", "alert_cook_resumed"),
         title("Sound"), ...all("critical_volume")),
-      section("Probes", "thermometer-probe", ...probes.flatMap((p) => [heading(p), this._probeRow(p, "role", ["meat", "ambient"]), this._probeRow(p, "color", Object.keys(COLORS)),
+      this._section("Cooks starting and ending", "clock-outline", ...all("auto_start", "meat_hot", "ambient_hot", "auto_end", "cold", "cold_for", "silent_end", "outage_end", "no_alarm_end")),
+      this._section("Layout", "view-dashboard-outline", ...all("layout"), el("p", {}, "Each chart and the probes have their own settings, behind the cog above them.")));
+    ui.settings.sheet.firstChild.open = true;
+  }
+  /* The cog above the probes. */
+  _buildSetup(probes) {
+    const ui = this._ui, ambient = probes.some((p) => p.role === "ambient");
+    const title = (text) => el("h4", {}, text), all = (...keys) => this._all(...keys);
+    ui.setup = this._sheet("Probes",
+      el("div", { className: "group" }, title("Names"), ...probes.map((p) => this._nameRow(p)),
+        el("p", {}, "Clear a name to get the first one back. To move a probe, drag its tile. On a touchscreen, hold it for a moment first.")),
+      this._section("Type, color and alerts", "thermometer-probe", ...probes.flatMap((p) => [el("h4", {}, dot(p.color), p.name), this._probeRow(p, "role", ["meat", "ambient"]), this._probeRow(p, "color", Object.keys(COLORS)),
         this._entityRow(p.notifications, PROBE_TEXT.notifications), this._probeRow(p, "limit_alert", LEVELS, "critical")])),
-      ambient.length ? section("Smoker alarms", "grill",
-        ...ambient.flatMap((p) => [heading(p), ...["high_window", "high_delay", "low_window", "low_delay"].map((k) => this._entityRow(p[k], PROBE_TEXT[k], () => this._zones(p, k.split("_")[0])))])) : "",
-      section("Food presets", "silverware-fork-knife", el("p", {}, PRESETS_HELP), ui.own,
-        el("div", { className: "set" }, el("div", { className: "value wide" }, name, temperature, el("button", { className: "link", textContent: "Add", onclick: add })), bad)),
-      section("Lost contact", "signal-off", ...all("gateway_after"), this._buildDrops(probes)),
-      section("Cooks starting and ending", "clock-outline", ...all("auto_start", "meat_hot", "ambient_hot", "auto_end", "cold", "cold_for", "silent_end", "outage_end", "no_alarm_end")),
-      section("Card and chart", "chart-line", ...all("rate_window", "rate_per", "fine_steps", "max_target", "meat_chart_low", "meat_chart_high", "ambient_chart_low", "ambient_chart_high")));
-    sheet.firstChild.open = true;
-    ui.dialog = el("dialog", { ariaLabel: "Cook Manager settings" },
-      el("div", { className: "bar" }, "Settings", el("button", { className: "link", textContent: "Done", onclick: () => ui.dialog.close() })), sheet);
-    ui.dialog.addEventListener("click", (e) => { if (e.target === ui.dialog) ui.dialog.close(); });
-    return ui.dialog;
+      this._section("Presets", "silverware-fork-knife", title("Food"), el("p", {}, PRESETS_HELP), ...this._ownPresets("presets", "Target"),
+        ...(ambient ? [title("Smoker"), el("p", {}, SMOKER_HELP), ...this._ownPresets("smoker_presets", "Temp"), ...all("smoker_margin")] : [])),
+      this._section("Lost contact", "signal-off", this._buildDrops(probes)),
+      this._section("Display and targets", "tune", ...all("show_rate", "rate_per", "rate_window", "whole_degrees", "fine_steps", "max_target"), ...(ambient ? all("warning_zone") : [])));
+  }
+  _nameRow(p) {
+    const bad = el("div", { className: "bad", hidden: true });
+    const input = el("input", { value: p.name, maxLength: 50, ariaLabel: `Name of ${p.name}`, enterKeyHint: "done", "data-probe": p.id });
+    input.addEventListener("change", () => {
+      const name = input.value.trim();
+      if (name !== p.name) this._save(this._hass.callWS({ type: "cook_manager/probe/change", device_id: p.id, name }), bad);
+    });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+    this._ui.names.push({ p, input });
+    return el("div", { className: "set named" }, dot(p.color), input, bad);
   }
   /* Save, and show the reason if it isn't allowed. */
   async _save(work, bad) {
@@ -536,17 +662,36 @@ class CookManagerCard extends HTMLElement {
   _change(changes, bad) { return this._save(this._hass.callWS({ type: "cook_manager/settings/change", changes }), bad); }
 
   /* One line: name, ⓘ, control. `now` returns what to show, or null if it isn't known. */
-  _row([label, help], now, set, draw) {
-    const row = { now, help, draw, tipText: el("span"), drawing: el("div", { className: "zones" }), label: el("span", { className: "label" }, label ?? ""), value: el("div", { className: "value" }), tip: el("div", { className: "tip", role: "note" }) };
+  _row([label, help], now, set) {
+    const row = { now, help, label: el("span", { className: "label" }, label ?? ""), value: el("div", { className: "value" }), tip: el("div", { className: "tip", role: "note" }) };
     const bad = el("div", { className: "bad", hidden: true });
     row.set = (v) => set(v, bad);
-    row.tip.append(row.tipText, ...(draw ? [row.drawing] : []));
     row.node = el("div", { className: "set" }, row.label, this._infoButton(label ?? "this phone", row.tip), row.tip, row.value, bad);
     this._ui.rows.push(row);
     return row.node;
   }
   _settingRow(key) {
-    return this._row(TEXT[key], () => this._settings?.settings[key], (v, bad) => this._change({ [key]: v }, bad));
+    return this._row(TEXT[key], () => (key === "almost_degrees" && this._setting("alert_almost_done") === "off" || key === "rate_per" && this._setting("show_rate") === false ? null : this._settings?.settings[key]), (v, bad) => this._change({ [key]: v }, bad));
+  }
+  /* Near alarms needs a low and a high one, which only ambient probes have. */
+  _ranges(role) { return ["fit", "readings", ...(role === "ambient" ? ["alarms"] : []), "fixed"]; }
+  _chartSetting(role, key) { return this._setting(`${role}_chart_${key}`); }
+  _chartDialog(role, name) {
+    const only = { margin: ["range", "alarms"], low: ["range", "fixed"], high: ["range", "fixed"], line_every: ["lines", true] };
+    const rows = Object.keys(CHART_TEXT).map((key) => this._row(CHART_TEXT[key], () => {
+      if (only[key] && this._chartSetting(role, only[key][0]) !== only[key][1]) return null;
+      const s = this._settings?.settings[`${role}_chart_${key}`];
+      return key === "range" && s ? { ...s, choices: this._ranges(role) } : s;
+    }, (v, bad) => this._change({ [`${role}_chart_${key}`]: v }, bad)));
+    return this._dialog(`${name} chart`, "small", ...rows);
+  }
+  _dialog(title, className, ...kids) {
+    const dialog = el("dialog", { className, ariaLabel: title },
+      el("div", { className: "bar" }, title, el("button", { className: "link", textContent: "Done", onclick: () => dialog.close() })),
+      el("div", { className: "sheet" }, ...kids));
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    this._ui.dialogs.push(dialog);
+    return dialog;
   }
   /* What is kept with a probe's setup. */
   _probeRow(p, key, choices, usual) {
@@ -555,56 +700,54 @@ class CookManagerCard extends HTMLElement {
       return value ? { value, default: usual, choices } : null;
     }, (v, bad) => this._save(this._hass.callWS({ type: "cook_manager/probe/change", device_id: p.id, [key]: v }), bad));
   }
-  /* Beside a smoker alarm's limit: how wide its warning zone is, as the limit is only its start. */
+  /* How far before a smoker alarm its warning zone starts. */
+  _zone(p, side) { return p.role === "ambient" && this._setting("warning_zone") !== false && num(this._state(p[`${side}_window`])) || 0; }
+  _zoneRow(p, key) { return this._entityRow(p[key], PROBE_TEXT[key], () => this._setting("warning_zone") !== false); }
+  /* Beside a smoker alarm: how wide its warning zone is. */
   _zoneButton(p, side) {
     if (!p[`${side}_window`]) return null;
-    const size = el("b"), name = `${p.name} ${side} alarm`;
-    const drawing = el("div", { className: "zones" }), done = el("button", { className: "link", textContent: "Done", onclick: () => dialog.close() });
-    const rows = ["window", "delay"].map((k) => this._entityRow(p[`${side}_${k}`], PROBE_TEXT[`${side}_${k}`]));
-    const dialog = el("dialog", { className: "small", ariaLabel: `${name} warning zone` }, el("div", { className: "bar" }, name, done),
-      el("div", { className: "sheet" }, el("p"), drawing, ...rows));
-    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    const size = el("b"), name = `${p.name} ${side} alarm`, text = el("p"), drawing = el("div", { className: "zones" });
+    const dialog = this._dialog(name, "small plain", text, drawing, ...["window", "delay"].map((k) => this._zoneRow(p, `${side}_${k}`)));
     const button = el("button", { className: "zone", title: "Warning zone", onclick: () => { this._update(); dialog.showModal(); } }, size, "zone");
-    this._ui.zones.push({ p, side, size, button, name, drawing, text: dialog.querySelector("p") });
-    this._ui.dialogs.push(dialog);
+    this._ui.zones.push({ p, side, size, button, name, drawing, text });
     return button;
   }
   _updateZones() {
     for (const z of this._ui.zones) {
       const [target, zone] = ["target", "window"].map((k) => num(this._state(z.p[`${z.side}_${k}`])));
-      z.button.hidden = target == null || zone == null;
+      z.button.hidden = target == null || zone == null || this._setting("warning_zone") === false;
       if (z.button.hidden) continue;
-      const edge = Math.round(z.side === "high" ? target + zone : target - zone);
-      setText(z.size, `${z.side === "high" ? "+" : "−"}${Math.round(zone)}°`);
-      z.button.ariaLabel = `${z.name} warning zone, immediate alert past ${edge}°`;
-      setText(z.text, zone ? `${Math.round(target)}° is where the warning zone starts. The immediate alert comes past ${edge}°.` : `There is no warning zone, so the alert comes right past ${edge}°.`);
+      const start = Math.round(z.side === "high" ? target - zone : target + zone);
+      setText(z.size, `${Math.round(zone)}°`);
+      z.button.ariaLabel = `${z.name} warning zone, starts at ${start}°`;
+      setText(z.text, zone ? `The alert is immediate at ${Math.round(target)}°. The warning zone starts ${Math.round(zone)}° before that, at ${start}°.` : `There is no warning zone, so the only alert is at ${start}°.`);
       z.drawing.replaceChildren(...this._zones(z.p, z.side));
     }
   }
   /* A drawing of when an ambient alarm alerts, with this probe's own numbers. */
   _zones(p, side) {
-    const [target, zone, delay] = ["target", "window", "delay"].map((k) => num(this._state(p[`${side}_${k}`])));
-    if (target == null || zone == null || delay == null) return [];
-    const high = side === "high", beyond = high ? "Above" : "Below", edge = target + (high ? zone : -zone);
+    const [target, delay] = ["target", "delay"].map((k) => num(this._state(p[`${side}_${k}`])));
+    if (target == null || delay == null) return [];
+    const high = side === "high", zone = this._zone(p, side), start = target + (high ? -zone : zone);
     const show = (v) => `${Math.round(v)}°`;
     const bands = [
-      ["now", "Immediate alert", `${beyond} ${show(edge)}`],
-      zone > 0 && ["soon", "Warning zone", `${show(Math.min(target, edge))} to ${show(Math.max(target, edge))}: alert ${delay ? `after ${delay} min in a row` : "right away"}`],
-      ["fine", "No alert", `${high ? "Below" : "Above"} ${show(target)}, the ${side} alarm's limit`],
+      ["now", "Immediate alert", `${show(target)} or ${high ? "above" : "below"}, the ${side} alarm's limit`],
+      zone > 0 && ["soon", "Warning zone", `${show(Math.min(target, start))} to ${show(Math.max(target, start))}: alert ${delay ? `after ${delay} min in a row` : "right away"}`],
+      ["fine", "No alert", `${high ? "Below" : "Above"} ${show(start)}`],
     ].filter(Boolean);
     return (high ? bands : bands.reverse()).map(([kind, name, when]) => el("div", { className: kind }, el("b", {}, name), when));
   }
-  _entityRow(id, text, draw) {
+  _entityRow(id, text, shown) {
     const isSwitch = id?.startsWith("switch.");
     return this._row(text, () => {
       const state = this._state(id);
-      if (!state || state.state === "unavailable") return null;
+      if (!state || state.state === "unavailable" || shown && !shown()) return null;
       const a = state.attributes;
       if (isSwitch) return { what: "switch", value: state.state === "on", label: text[0] ?? this._hass.entities[id]?.name ?? a.friendly_name };
       return { value: num(state), unit: a.unit_of_measurement };
     }, (v, bad) => this._save(isSwitch
       ? this._hass.callService("switch", v ? "turn_on" : "turn_off", { entity_id: id })
-      : this._hass.callService("number", "set_value", { entity_id: id, value: v }), bad), draw);
+      : this._hass.callService("number", "set_value", { entity_id: id, value: v }), bad));
   }
   _degrees() { return this._hass.config?.unit_system?.temperature ?? "°"; }
   _unit(s) {
@@ -638,47 +781,80 @@ class CookManagerCard extends HTMLElement {
     }
     if (s.label) setText(row.label, s.label);
     row.control.ariaLabel = row.label.textContent;
-    setText(row.tipText, `${row.help} ${this._usual(s)}`.trim());
-    if (row.draw) row.drawing.replaceChildren(...row.draw());
+    setText(row.tip, `${row.help} ${this._usual(s)}`.trim());
     if (s.what === "switch") row.control.ariaChecked = String(s.value);
     else if (this.shadowRoot.activeElement !== row.control) row.control.value = s.value ?? "";
   }
 
+  /* A small list with an icon, in a chart's heading. */
+  _quick(image, label, options, pick) {
+    const names = Object.fromEntries(options), text = el("span");
+    const select = el("select", { ariaLabel: label, title: label, onchange: () => pick(select.value) }, ...options.map(([value, name]) => el("option", { value, textContent: name })));
+    return { node: el("label", { className: "quick" }, icon(image), text, select), show: (value) => { select.value = value; setText(text, names[value] ?? ""); } };
+  }
   /* A list of cuts. Picking one sets the target, which arms the alarm. */
   _presetPicker(id, label) {
     const node = el("select", { className: "presets", ariaLabel: label });
-    const whole = el("label", { className: "pick", title: "Presets" }, icon("silverware-fork-knife"), node);
+    return this._picker({ key: "presets", node, whole: el("label", { className: "pick", title: "Presets" }, icon("silverware-fork-knife"), node),
+      most: () => this._state(id)?.attributes.max, pick: (t) => this._call(id, "set_value", { value: t }) });
+  }
+  /* Smoker temperatures. Picking one sets and arms the alarms on both sides of it. */
+  _smokerPicker(p) {
+    const node = el("select", { className: "presets smoker", ariaLabel: `${p.name} preset` });
+    const margin = () => this._setting("smoker_margin") ?? 0;
+    return this._picker({ key: "smoker_presets", node, whole: node, margin, most: () => this._state(p.high_target)?.attributes.max - margin(),
+      pick: (t) => {
+        this._call(p.high_target, "set_value", { value: t + margin() });
+        if (p.low_target) this._call(p.low_target, "set_value", { value: Math.max(t - margin(), this._state(p.low_target)?.attributes.min ?? 0) });
+      } });
+  }
+  _picker(picker) {
+    const { node } = picker;
     node.addEventListener("change", () => {
-      if (node.value !== "") this._call(id, "set_value", { value: Number(node.value) });
+      if (node.value !== "") picker.pick(Number(node.value));
       node.value = "";
     });
-    this._ui.presets.push({ id, node, whole });
-    return whole;
+    this._ui.presets.push(picker);
+    return picker.whole;
   }
   _updatePresets() {
-    const ui = this._ui, own = this._setting("presets") ?? [];
-    for (const picker of ui.presets) {
-      const most = this._state(picker.id)?.attributes.max ?? Infinity;
+    for (const picker of this._ui.presets) {
+      const most = picker.most() || Infinity, sides = picker.margin ? `, alarms ${picker.margin()}° either side` : "";
       const groups = {};
-      for (const p of [...own.map((o) => ({ ...o, group: "Yours" })), ...(this._settings?.presets ?? [])]) {
-        if (p.temperature <= most) (groups[p.group] ??= []).push(p);
+      for (const p of [...(this._setting(picker.key) ?? []).map((o) => ({ ...o, group: "Yours" })), ...(this._settings?.presets[picker.key] ?? [])]) {
+        if (p.temperature <= most) (groups[p.group + sides] ??= []).push(p);
       }
-      const key = JSON.stringify(groups);
-      if (picker.key === key) continue;
-      picker.key = key;
+      const shown = JSON.stringify(groups);
+      if (picker.shown === shown) continue;
+      picker.shown = shown;
       picker.whole.hidden = !Object.keys(groups).length;
       picker.node.replaceChildren(el("option", { value: "" }, "Presets"), ...Object.entries(groups).map(([group, list]) =>
         el("optgroup", { label: group }, ...list.map((p) => el("option", { value: p.temperature }, `${p.name}, ${p.temperature}°`)))));
       picker.node.value = "";
     }
-    const key = JSON.stringify(own);
-    if (ui.ownKey === key) return;
-    ui.ownKey = key;
-    ui.own.replaceChildren(...own.map((p, i) => {
-      const bad = el("div", { className: "bad", hidden: true });
-      return el("div", { className: "set" }, el("span", { className: "label" }, `${p.name}, ${p.temperature} ${this._degrees()}`),
-        el("button", { className: "link", textContent: "Remove", ariaLabel: `Remove ${p.name}`, onclick: () => this._change({ presets: own.filter((_, j) => j !== i) }, bad) }), bad);
-    }));
+    for (const list of this._ui.own) {
+      const own = this._setting(list.key) ?? [], shown = JSON.stringify(own);
+      if (list.shown === shown) continue;
+      list.shown = shown;
+      list.node.replaceChildren(...own.map((p, i) => {
+        const bad = el("div", { className: "bad", hidden: true });
+        return el("div", { className: "set" }, el("span", { className: "label" }, `${p.name}, ${p.temperature} ${this._degrees()}`),
+          el("button", { className: "link", textContent: "Remove", ariaLabel: `Remove ${p.name}`, onclick: () => this._change({ [list.key]: own.filter((_, j) => j !== i) }, bad) }), bad);
+      }));
+    }
+  }
+  /* The user's own presets in the gear, and a row to add one. */
+  _ownPresets(key, placeholder) {
+    const list = { key, node: el("div") };
+    this._ui.own.push(list);
+    const name = el("input", { placeholder: "Name", ariaLabel: "Preset name", maxLength: 50 });
+    const temperature = el("input", { type: "number", inputMode: "decimal", step: "any", ariaLabel: "Preset temperature", placeholder });
+    const bad = el("div", { className: "bad", hidden: true });
+    const add = async () => {
+      const one = { name: name.value.trim(), temperature: temperature.value === "" ? null : Number(temperature.value) };
+      if (await this._change({ [key]: [...(this._setting(key) ?? []), one] }, bad)) name.value = temperature.value = "";
+    };
+    return [list.node, el("div", { className: "set" }, el("div", { className: "value wide" }, name, temperature, el("button", { className: "link", textContent: "Add", onclick: add })), bad)];
   }
   _updatePhones() {
     const { more, noPhones } = this._ui, others = this._settings?.more_phones ?? [], key = JSON.stringify(others);
@@ -707,9 +883,10 @@ class CookManagerCard extends HTMLElement {
   }
   _cook() { return this._state(this._ids.hub.cook_active)?.attributes.cook; }
   /* A cook shows all of itself until another range is picked. Between cooks, the last pick stays. */
-  _range() {
-    if (!this._on(this._ids.hub.cook_active)) return this._minutes;
-    return this._cookChoice?.cook === this._cook() ? this._cookChoice.value : "cook";
+  _range(role) {
+    const picked = this._times[role];
+    if (!this._on(this._ids.hub.cook_active)) return picked?.idle ?? 120;
+    return picked?.cook === this._cook() ? picked?.value ?? "cook" : "cook";
   }
   _clock(at) {
     const locale = this._hass.locale;
@@ -772,8 +949,7 @@ class CookManagerCard extends HTMLElement {
     if (!active && this._sure) { clearTimeout(this._sure); this._sure = null; }
     setText(ui.main, !active ? "Start cook" : this._sure ? "Tap again to end" : "End cook");
     ui.main.classList.toggle("end", active); ui.main.classList.toggle("sure", !!this._sure);
-    ui.range.value = String(this._range());
-    ui.gear.hidden = !this._settings;
+    ui.gear.hidden = ui.cog.hidden = !this._settings;
     const { phones } = this._ids;
     const allOff = phones.length > 0 && phones.every((id) => this._state(id)?.state === "off");
     const muted = [["alert_meat", "food"], ["alert_ambient", "smoker"]].filter(([k]) => this._setting(k) === "off").map(([, name]) => name);
@@ -785,25 +961,36 @@ class CookManagerCard extends HTMLElement {
     this._updatePresets();
     this._updatePhones();
     this._updateZones();
+    if (!this._order) this._place();
+    ui.body.classList.toggle("beside", this._setting("layout") === "beside");
+    const whole = this._setting("whole_degrees");
+    for (const [role, c] of Object.entries(this._charts)) {
+      c.range.node.hidden = c.cog.hidden = !this._settings;
+      c.range.show(this._chartSetting(role, "range") ?? "fit");
+      c.time.show(String(this._range(role)));
+    }
 
     let idle = 0;
     for (const p of probes) {
       const t = ui.probes[p.id];
       const used = this._on(p.in_use);
-      t.tile.hidden = !used; t.chip.hidden = used;
+      t.tile.hidden = t.now.hidden = !used; t.chip.hidden = used;
       if (!used) { idle++; continue; }
       const temp = num(this._state(p.temperature)), last = this._last(p.temperature);
       const fresh = this._on(p.connected);
       const shown = temp ?? last?.[1]; // silent probes show no number, so an old one is never taken for current
-      setText(t.temp, shown == null || !fresh ? "----" : `${shown.toFixed(1)}°`);
+      const round = p.role === "meat" ? Math.floor(shown) : Math.round(shown), none = shown == null || !fresh;
+      setText(t.temp, none ? "----" : `${whole ? round : shown.toFixed(1)}°`);
+      setText(t.brief, none ? "--" : `${round}°`);
       t.tile.classList.toggle("old", !fresh);
       const rate = num(this._state(p.rate_of_rise));
       const perMinute = this._setting("rate_per") === "minute";
       const hourly = this._state(p.rate_of_rise)?.attributes.unit_of_measurement ?? "";
       const unit = perMinute ? hourly.replace("/h", "/min") : hourly;
       const hot = this._on(p.too_hot);
-      t.status.classList.toggle("warn", hot);
+      t.status.classList.toggle("warn", hot || !fresh && shown != null);
       const moving = fresh && !hot && rate != null;
+      t.status.hidden = fresh && !hot && this._setting("show_rate") === false;
       t.arrow.hidden = !moving;
       if (moving) {
         // Level points sideways. 1 °F a minute is 45° up, and it gets steeper from there
@@ -816,13 +1003,18 @@ class CookManagerCard extends HTMLElement {
       const looks = this._suggested(p);
       t.hint.hidden = !looks;
       if (looks) setText(t.looks, `Reports like ${MODES[looks][0]} mode`);
-      t.tile.classList.toggle("hit", hot || t.alarms.some((a) => this._on(a.triggered)));
+      const hit = hot || t.alarms.some((a) => this._on(a.triggered));
+      t.tile.classList.toggle("hit", hit);
+      t.now.classList.toggle("hit", hit); t.now.classList.toggle("old", !fresh);
       for (const a of t.alarms) {
         const on = this._on(a.sw), ringing = this._on(a.triggered);
         a.bell.ariaPressed = String(on);
         a.bell.firstChild.setAttribute("icon", ringing ? "mdi:bell-ring" : on ? "mdi:bell" : "mdi:bell-off-outline");
         a.bell.classList.toggle("ringing", ringing);
-        setText(a.text, ringing ? "Triggered" : on ? "Armed" : "Disarmed");
+        const near = num(this._state(a.target)) - this._setting("almost_degrees");
+        const soon = on && !ringing && fresh && p.role === "meat" && this._setting("alert_almost_done") !== "off" && temp >= near;
+        a.bell.classList.toggle("soon", soon);
+        setText(a.text, ringing ? "Triggered" : soon ? "Almost done!" : on ? "Armed" : "Disarmed");
       }
     }
     ui.idle.hidden = !idle;
@@ -847,14 +1039,18 @@ class CookManagerCard extends HTMLElement {
       if (this.shadowRoot.activeElement !== d.input && v != null) d.input.value = v;
     }
     for (const c of Object.values(this._charts)) c.node.hidden = !c.probes.some((p) => this._on(p.in_use));
-    ui.ranges.hidden = idle === probes.length;
+    ui.now.hidden = idle === probes.length;
+    for (const { p, input } of ui.names) {
+      input.placeholder = this._settings?.probes[p.id]?.first_name ?? "";
+      if (this.shadowRoot.activeElement !== input) input.value = p.name;
+    }
     this._draw();
   }
 
   /* History */
-  _from() {
+  _from(role) {
     const now = Date.now();
-    const range = this._range();
+    const range = this._range(role);
     if (range !== "cook") return now - range * 60000;
     const start = this._start();
     return start ? Math.min(start, now - 600000) : now - 7200000;
@@ -872,7 +1068,7 @@ class CookManagerCard extends HTMLElement {
     const turn = this._turn = (this._turn ?? 0) + 1;
     try {
       const result = await this._hass.callWS({
-        type: "history/history_during_period", start_time: new Date(this._from()).toISOString(),
+        type: "history/history_during_period", start_time: new Date(Math.min(...Object.keys(this._charts).map((role) => this._from(role)))).toISOString(),
         entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
       });
       if (turn !== this._turn) return; // a newer request is on its way
@@ -885,6 +1081,15 @@ class CookManagerCard extends HTMLElement {
   }
 
   /* Charts */
+  /* A spacing that was asked for, or a multiple of it, round if possible, that isn't too close together. */
+  _spaced(every, least) {
+    if (every >= least) return every;
+    return [5, 10, 15, 20, 30, 50, 60, 100, 120, 180, 240, 360, 720, 1440].find((n) => n >= least && n % every === 0) ?? every * Math.ceil(least / every);
+  }
+  _elapsed(ms) {
+    const m = Math.round(Math.abs(ms) / 60000), sign = ms < 0 && m ? "−" : "";
+    return sign + (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h` : `${m / 60} h`);
+  }
   _draw(only) {
     if (!this._ui || !this._hass) return;
     for (const [role, c] of Object.entries(this._charts)) if (!only || only === role) this._drawOne(c, role);
@@ -892,16 +1097,17 @@ class CookManagerCard extends HTMLElement {
   _drawOne(c, role) {
     const W = c.plot.clientWidth, H = c.plot.clientHeight;
     if (!W || !H) return;
-    const from = this._from(), to = Date.now();
+    const from = this._from(role), to = Date.now();
     const L = 36, R = 8, T = 8, B = 22;
     const lines = c.probes.filter((p) => this._on(p.in_use)).map((p) => ({
       p,
       points: (this._history[p.temperature] ?? []).filter(([t]) => t >= from),
-      // A smoker's warning zone runs from its limit to where the alert is immediate. Food has none
-      targets: [[p.high_alarm, p.high_target, p.high_window, 1], [p.low_alarm, p.low_target, p.low_window, -1]].filter(([sw, id]) => sw && this._on(sw) && num(this._state(id)) != null)
-        .map(([, id, zone, way]) => { const limit = num(this._state(id)); return { limit, edge: limit + way * (p.role === "ambient" && num(this._state(zone)) || 0) }; }),
+      // A smoker's warning zone runs from its start to the limit. Food has none
+      targets: [["high", 1], ["low", -1]].filter(([side]) => p[`${side}_alarm`] && this._on(p[`${side}_alarm`]) && num(this._state(p[`${side}_target`])) != null)
+        .map(([side, way]) => { const limit = num(this._state(p[`${side}_target`])); return { limit, way, start: limit - way * this._zone(p, side) }; }),
     }));
-    const values = lines.flatMap((l) => l.points.map(([, v]) => v)), targets = lines.flatMap((l) => l.targets.flatMap((a) => [a.limit, a.edge]));
+    const values = lines.flatMap((l) => l.points.map(([, v]) => v)), alarms = lines.flatMap((l) => l.targets);
+    const range = this._chartSetting(role, "range") ?? "fit", targets = range === "readings" ? [] : alarms.flatMap((a) => [a.limit, a.start]);
     const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Temperature chart" });
     c.plot.replaceChildren(root);
     if (!values.length) {
@@ -910,42 +1116,59 @@ class CookManagerCard extends HTMLElement {
       return;
     }
     let lo = Math.min(...values, ...targets) - 5, hi = Math.max(...values.map((v) => v + 5), ...targets.map((v) => v + 15));
-    const low = this._setting(`${role}_chart_low`), high = this._setting(`${role}_chart_high`);
+    let low = null, high = null;
+    if (range === "fixed") [low, high] = ["low", "high"].map((k) => this._chartSetting(role, k));
+    else if (range === "alarms") {
+      const margin = this._chartSetting(role, "margin"), limits = (way) => alarms.filter((a) => a.way === way).map((a) => a.limit);
+      const [lows, highs] = [limits(-1), limits(1)];
+      if (lows.length) low = Math.min(...lows) - margin;
+      if (highs.length) high = Math.max(...highs) + margin;
+      if (low >= high && low != null && high != null) low = high = null; // the alarms are crossed
+    }
     if (low != null || high != null) {
       lo = low ?? Math.min(lo, high - 20); hi = high ?? Math.max(hi, low + 20);
     } else if (hi - lo < 20) { const mid = (hi + lo) / 2; lo = mid - 10; hi = mid + 10; }
     const x = (t) => L + (t - from) / (to - from) * (W - L - R), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
 
-    const step = [5, 10, 20, 25, 50, 100, 200, 500].find((s) => (hi - lo) / s <= H / 45) ?? 500;
+    const step = this._spaced(this._chartSetting(role, "step") ?? [5, 10, 20, 25, 50, 100, 200, 500].find((s) => (hi - lo) / s <= H / 45) ?? 500, (hi - lo) / (H / 16));
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
       root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--divider-color)" }),
-        svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v));
+        svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, Math.round(v * 10) / 10));
     }
-    const mins = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360].find((m) => (to - from) / 60000 / m <= W / 85) ?? 720;
-    const clock = (t) => this._clock(t);
-    const first = new Date(from); first.setHours(0, 0, 0, 0);
-    for (let t = first.getTime(); t <= to; t += mins * 60000) {
-      if (t < from || x(t) < L + 24 || x(t) > W - R - 24) continue;
+    const began = this._chartSetting(role, "time") === "elapsed" && this._on(this._ids.hub.cook_active) ? this._start() : null;
+    const clock = (t) => (began ? this._elapsed(t - began) : this._clock(t));
+    const minutes = (to - from) / 60000, perPixel = minutes / (W - L - R);
+    const mins = this._spaced(this._chartSetting(role, "time_every") ?? [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360].find((m) => minutes / m <= W / 85) ?? 720, 62 * perPixel);
+    const midnight = new Date(from); midnight.setHours(0, 0, 0, 0);
+    const times = (every) => { // counted from the start of the cook, or from midnight
+      const base = began || midnight.getTime(), ms = every * 60000, all = [];
+      for (let t = base + Math.ceil((from - base) / ms) * ms; t <= to; t += ms) all.push(t);
+      return all;
+    };
+    if (this._chartSetting(role, "lines")) {
+      const every = this._chartSetting(role, "line_every");
+      for (const t of times(every ? this._spaced(every, 5 * perPixel) : mins)) root.append(svg("line", { x1: x(t), x2: x(t), y1: T, y2: H - B, stroke: "var(--divider-color)" }));
+    }
+    for (const t of times(mins)) {
+      if (x(t) < L + (began ? 0 : 24) || x(t) > W - R - 24) continue;
       root.append(svg("text", { x: x(t), y: H - 4, "text-anchor": "middle" }, clock(t)));
     }
     // With a fixed range, lines can run off the chart
     const clip = svg("clipPath", { id: `${role}-plot` }), inside = svg("g", { "clip-path": `url(#${role}-plot)` });
     clip.append(svg("rect", { x: 0, y: T - 2, width: W, height: H - T - B + 4 }));
     root.append(clip, inside);
-    for (const { p, targets: own } of lines) for (const { limit, edge } of own) {
-      if (limit !== edge) inside.append(svg("rect", { x: L, width: W - L - R, y: y(Math.max(limit, edge)), height: Math.abs(y(limit) - y(edge)), style: `fill:${p.color}`, "fill-opacity": .18 }));
+    for (const { p, targets: own } of lines) for (const { limit, start } of own) {
+      if (limit !== start) inside.append(svg("rect", { x: L, width: W - L - R, y: y(Math.max(limit, start)), height: Math.abs(y(limit) - y(start)), style: `fill:${p.color}`, "fill-opacity": .18 }));
     }
     // Targets that fall on the same spot share one line, whose dashes take turns
-    const dashes = lines.flatMap(({ p, targets: own }) => own.map((a) => ({ color: p.color, at: y(a.edge) }))).sort((a, b) => a.at - b.at);
+    const dashes = lines.flatMap(({ p, targets: own }) => own.map((a) => ({ color: p.color, at: y(a.limit) }))).sort((a, b) => a.at - b.at);
     while (dashes.length) {
       const same = dashes.splice(0, dashes.findIndex((d) => d.at - dashes[0].at > 1.5) >>> 0);
       same.forEach((d, i) => {
-        const line = (color, width, long) => inside.append(svg("line", {
-          x1: L, x2: W - R, y1: same[0].at, y2: same[0].at, style: `stroke:${color}`, "stroke-width": width,
-          "stroke-dasharray": `${long} ${same.length * 11 - long}`, "stroke-dashoffset": (long - 6) / 2 - 11 * i,
+        inside.append(svg("line", {
+          x1: L, x2: W - R, y1: same[0].at, y2: same[0].at, style: `stroke:${d.color}`, "stroke-width": 1.5,
+          "stroke-dasharray": `6 ${same.length * 11 - 6}`, "stroke-dashoffset": -11 * i,
         }));
-        if (dark(d.color)) line(EDGE, 3.5, 8);
-        line(d.color, 1.5, 6);
       });
     }
     for (const { p, points } of lines) {
@@ -956,9 +1179,7 @@ class CookManagerCard extends HTMLElement {
         d += `${gap ? "M" : "L"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
         px = x(t); pt = t;
       });
-      const line = (color, width) => inside.append(svg("path", { d, fill: "none", style: `stroke:${color}`, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-      if (d && dark(p.color)) line(EDGE, 4.5);
-      if (d) line(p.color, 2.5);
+      if (d) inside.append(svg("path", { d, fill: "none", style: `stroke:${p.color}`, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
     }
     let note = "";
     if (c.hover != null && c.hover >= L && c.hover <= W - R) {
@@ -969,7 +1190,7 @@ class CookManagerCard extends HTMLElement {
         const near = points.reduce((best, q) => (!best || Math.abs(q[0] - at) < Math.abs(best[0] - at) ? q : best), null);
         if (!near) continue;
         parts.push(`${p.name} ${near[1].toFixed(0)}°`);
-        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color};stroke:${dark(p.color) ? EDGE : "none"}` }));
+        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color}` }));
       }
       note = [clock(at), ...parts].join("  ·  ");
     }

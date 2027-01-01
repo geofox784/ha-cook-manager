@@ -28,6 +28,7 @@ from . import thermoworks
 from .const import (
     COLORS,
     CONF_COLOR,
+    CONF_FIRST_NAME,
     CONF_GATEWAY,
     CONF_LIMIT,
     CONF_LIMIT_ALERT,
@@ -129,7 +130,7 @@ class Manager:
             role = Role(sub.data[CONF_ROLE])
             probe = self.engine.probes[probe_id] = Probe(probe_id, role)
             if role is Role.AMBIENT:
-                probe.high.target = 275.0
+                probe.high.target, probe.low.target = 300.0, 175.0
             entity_id = sub.data[CONF_TEMPERATURE]
             # Probes added before 0.1.3 have no choice saved, so they get the rated limit
             # An RFX MEAT ships in 3° mode. What it's really set to can't be read
@@ -201,9 +202,9 @@ class Manager:
 
     @staticmethod
     def setup_of(entry: CookManagerEntry) -> Any:
-        """Return everything in an entry that takes a reload to change."""
+        """Return everything in an entry that takes a reload to change. Names don't."""
         return dict(entry.options), {
-            i: (s.title, {k: v for k, v in s.data.items() if k != CONF_LIMIT_ALERT})
+            i: {k: v for k, v in s.data.items() if k not in (CONF_LIMIT_ALERT, CONF_FIRST_NAME)}
             for i, s in entry.subentries.items()
         }
 
@@ -219,7 +220,19 @@ class Manager:
 
     def probe_name(self, probe_id: str) -> str:
         """Return a probe's name."""
-        return self.subentries[probe_id].title
+        return self.entry.subentries[probe_id].title
+
+    def first_name(self, probe_id: str) -> str:
+        """Return the name a probe had before it was renamed on the card."""
+        return self.entry.subentries[probe_id].data.get(CONF_FIRST_NAME, self.probe_name(probe_id))
+
+    def rename_probes(self) -> None:
+        """Give every probe's device the name that its setup has now."""
+        registry = dr.async_get(self.hass)
+        for i in self.subentries:
+            device = registry.async_get_device_by_identifier((DOMAIN, i), self.entry.entry_id)
+            if device and device.name != self.probe_name(i):
+                registry.async_update_device(device.id, name=self.probe_name(i))
 
     def limit_level(self, probe_id: str) -> Level:
         """Return how a probe's "too hot" alert is sent. Changing that takes no reload."""
@@ -275,12 +288,18 @@ class Manager:
         chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
-            "presets": setting_rules.describe_presets(self.celsius),
+            "presets": {
+                "presets": setting_rules.describe_presets(setting_rules.PRESETS, self.celsius),
+                "smoker_presets": setting_rules.describe_presets(
+                    setting_rules.SMOKER_PRESETS, self.celsius
+                ),
+            },
             "colors": COLORS,
             "probes": {
                 d.id: {
                     "role": self.engine.probes[i].role,
                     "color": self.subentries[i].data[CONF_COLOR],
+                    "first_name": self.first_name(i),
                     "limit_alert": (
                         None if self.engine.probes[i].limit is None else self.limit_level(i)
                     ),
