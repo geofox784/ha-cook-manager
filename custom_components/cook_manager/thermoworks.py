@@ -97,7 +97,7 @@ def find(hass: HomeAssistant) -> Found:
     return found
 
 
-def describe(hass: HomeAssistant, entity_id: str, taken: set[str]) -> tuple[str, Role, str]:
+def describe(hass: HomeAssistant, entity_id: str, taken: list[str]) -> tuple[str, Role, str]:
     """Suggest a name, role and color for a temperature sensor."""
     entity = er.async_get(hass).async_get(entity_id)
     device = entity and entity.device_id and dr.async_get(hass).async_get(entity.device_id)
@@ -112,5 +112,5 @@ def describe(hass: HomeAssistant, entity_id: str, taken: set[str]) -> tuple[str,
     if color is None and gateway:
         color = "yellow"
     if color is None or color in taken:
-        color = next((c for c in COLORS if c not in taken), COLORS[0])
+        color = min(COLORS, key=taken.count)  # the first unused one, or one of the least used
     return name, Role.AMBIENT if gateway else Role.MEAT, color

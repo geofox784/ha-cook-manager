@@ -125,10 +125,10 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Choose probes, phones and polling, pre-filled with what was found."""
         if user_input is not None:
-            taken: set[str] = set()
+            taken: list[str] = []
             for entity_id in dict.fromkeys(user_input.pop(CONF_PROBES, [])):
                 name, role, color = thermoworks.describe(self.hass, entity_id, taken)
-                taken.add(color)
+                taken.append(color)
                 self._probes.append(
                     ConfigSubentryData(
                         data={CONF_TEMPERATURE: entity_id, CONF_ROLE: role.value,
@@ -230,8 +230,8 @@ class ProbeFlow(ConfigSubentryFlow):
                 CONF_NAME: current.title, **current.data,
                 CONF_LIMIT: _shown_limit(self.hass, limit),
             }
-        elif free := [c for c in COLORS if c not in {s.data[CONF_COLOR] for s in others}]:
-            values = {CONF_COLOR: free[0]}
+        else:
+            values = {CONF_COLOR: min(COLORS, key=[s.data[CONF_COLOR] for s in others].count)}
 
         if user_input is not None:
             values = user_input

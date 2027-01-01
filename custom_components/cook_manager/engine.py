@@ -99,7 +99,7 @@ class Notify:
 
 
 _PROBE_SAVED = (
-    "in_use", "notify", "almost_ready", "too_hot", "value", "last", "start_ready",
+    "in_use", "charted", "notify", "almost_ready", "too_hot", "value", "last", "start_ready",
     "seen_in_cook", "hot_in_cook", "cold_since", "episode",
     "seen", "contact", "mode", "custom_after", "suggested",
 )
@@ -162,6 +162,7 @@ class Probe:
     id: str
     role: Role = Role.MEAT
     in_use: bool = True
+    charted: bool = True  # the card's chart shows it
     notify: bool = True
     high: Alarm = field(default_factory=lambda: Alarm(Kind.HIGH_ALARM, 203.0))
     low: Alarm = field(default_factory=lambda: Alarm(Kind.LOW_ALARM, 200.0, ready=False))
@@ -826,6 +827,7 @@ class Engine:
         if in_use == p.in_use:
             return []
         p.in_use = in_use
+        p.charted = True  # so a probe hidden in the chart is back when it's added again
         p.contact = not self.silent(p, now)
         p.seen_in_cook = in_use and self.active and p.fresh(now)
         p.hot_in_cook = p.seen_in_cook and p.value is not None and p.value >= self.hot(p)

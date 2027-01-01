@@ -40,26 +40,31 @@ cards:
   - type: custom:cook-manager-card
 ```
 
-The clock above the first chart sets how much time both charts show. It starts on *This cook* during a cook, and
-another pick is remembered on each device. The arrows above each chart set which temperatures it shows:
-everything, only the readings, a fixed range or, for ambient probes, from 10° below the low alarm to
-10° above the high one. The cog has the chart's other settings, and those that apply to both charts:
-clock time or time since the start of the cook, and vertical lines.
+The clock above the first chart sets how much time both charts show. It starts on *This cook*
+during a cook, and another pick is remembered on each device. The arrows above each chart set
+which temperatures it shows: everything, only the readings, a fixed range or, for ambient probes,
+from 10° below the low alarm to 10° above the high one. The cog has the chart's other settings,
+and those that apply to both charts: clock time or time since the start of the cook, and vertical
+lines. It can also hide any of the chart's probes. That changes only the chart, not the alarms, and a
+hidden probe is shown again once you remove it and add it back.
 
-The cog above the probes has everything about them: names, colors, presets, lost contact and what the
-tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use it too.
-Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for a moment
-first. On a phone, a row above the charts shows all current temperatures.
+There is no limit on the number of probes, of either kind. There are eight colors, so from the ninth
+probe on, some start with the same one.
 
-Each probe's arrow points sideways while the temperature is level, and turns further up or down the
-faster it changes. You can hide it. A food probe says *Almost done!* from 10° before its target. A triggered alarm turns its probe red. A probe that stopped reporting shows
----- instead of a number, with when it was last seen. The card follows Home Assistant's light or
-dark theme.
+The cog above the probes has everything about them: names, colors, presets, lost contact and what
+the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
+it too. Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for
+a moment first. On a phone, a row above the charts shows all current temperatures.
 
-The gear at the top has the settings for the layout, alerts and cooks, and adds phones. Every setting
-has an ⓘ that explains it. They are saved in the integration, so they apply on all devices and when no
-dashboard is open. *Configure* has the rest of the
-setup: the gateway, the polling interval and removing phones.
+Each probe's arrow points sideways while the temperature is level, and turns further up or down
+the faster it changes. You can hide it. A food probe says *Almost done!* from 10° before its
+target. A triggered alarm turns its probe red. A probe that stopped reporting shows ---- instead
+of a number, with when it was last seen. The card follows Home Assistant's light or dark theme.
+
+The gear at the top has the settings for the layout, alerts and cooks, and adds phones. Every
+setting has an ⓘ that explains it. They are saved in the integration, so they apply on all devices
+and when no dashboard is open. *Configure* has the rest of the setup: the gateway, the polling
+interval and removing phones.
 
 ## How it behaves
 
@@ -91,31 +96,33 @@ Each kind of alert can be **Off**, **Regular** or **Critical**. Regular follows 
 sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb. Everything
 starts as Regular, except "too hot for the probe", which is Critical and can be set for each probe.
 
-Turning off "Cook automatically ended" only hides that message. Cooks still end by themselves unless you turn
-that off too, and the card still has *Undo*.
+Turning off "Cook automatically ended" only hides that message. Cooks still end by themselves
+unless you turn that off too, and the card still has *Undo*.
 
 Each phone has an *Alerts to …* switch on the Cook Manager device, so automations can change who
 gets alerts. The card warns you when every phone is off.
 
 ### Presets
 
-The star beside a food probe's target lists cuts and doneness. Picking one sets the target. You can add your own behind the probes' cog.
-The built-in ones are finished temperatures: doneness from
-[ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe minimums
-from [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
+The fork and knife beside a food probe's alarm lists cuts and doneness. Picking one sets the
+target. You can add your own behind the probes' cog. The built-in ones are finished temperatures:
+doneness from
+[ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe
+minimums from
+[FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
 and higher ones that are usual for barbecue cuts. Rare to medium steak is below the 145 °F that
 FoodSafety.gov advises.
 
-The star beside an ambient probe's alarms lists smoker temperatures. Picking 250 °F sets and arms
-the high alarm at 300 °F and the low alarm at 200 °F. You can add your own behind the probes' cog, and change
-how far the alarms are from them. The built-in ones follow
-[Smoked BBQ Source's chart](https://www.smokedbbqsource.com/smoking-times-temperatures).
+The star on an ambient probe's tile lists smoker temperatures. Picking 250 °F sets and arms the
+high alarm at 300 °F and the low alarm at 200 °F. You can add your own behind the probes' cog, and
+change how far the alarms are from them. The built-in ones follow [Smoked BBQ Source's
+chart](https://www.smokedbbqsource.com/smoking-times-temperatures).
 
 ### Lost contact
 
-Every time a probe with an armed alarm stops reporting, you get an alert. *Lost contact* behind the
-probes' cog, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose the mode that
-the probe is set to in the ThermoWorks app:
+Every time a probe with an armed alarm stops reporting, you get an alert. *Lost contact* behind
+the probes' cog, or *Dropout alert* on the probe's page, sets how long it may be silent. Choose
+the mode that the probe is set to in the ThermoWorks app:
 
 | Mode | Reports at a steady temperature | Alerts after | Failed reports allowed |
 |---|---|---|---|
@@ -190,5 +197,6 @@ data:
 
 ## Development
 
-`engine.py` has all the cooking logic, `settings.py` every setting, and neither has
-Home Assistant imports, so tests simulate whole cooks. Run `pip install -r requirements-test.txt`, then `pytest` and `ruff check .`.
+`engine.py` has all the cooking logic, `settings.py` every setting, and neither has Home Assistant
+imports, so tests simulate whole cooks. Run `pip install -r requirements-test.txt`, then `pytest`
+and `ruff check .`.

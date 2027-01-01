@@ -300,6 +300,7 @@ class Manager:
                     "role": self.engine.probes[i].role,
                     "color": self.subentries[i].data[CONF_COLOR],
                     "first_name": self.first_name(i),
+                    "charted": self.engine.probes[i].charted,
                     "limit_alert": (
                         None if self.engine.probes[i].limit is None else self.limit_level(i)
                     ),

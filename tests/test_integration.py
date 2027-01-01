@@ -708,6 +708,33 @@ async def test_too_hot_alert_can_be_changed_without_a_reload(hass, freezer, hass
     assert refused["error"]["code"] == "invalid"
 
 
+async def test_a_probe_can_be_hidden_in_the_chart(kitchen, card):
+    k = kitchen
+    red = er.async_get(k.hass).async_get("switch.red_in_use").device_id
+    assert card.settings[-1]["probes"][red]["charted"]
+    assert (await card.ask("probe/change", device_id=red, charted=False))["success"]
+    assert not card.settings[-1]["probes"][red]["charted"]
+    for service in ("turn_off", "turn_on"):
+        await k.hass.services.async_call(
+            "switch", service, {"entity_id": "switch.red_in_use"}, blocking=True
+        )
+    assert (await card.client.receive_json())["event"]["probes"][red]["charted"]
+
+
+async def test_many_probes_share_the_colors_evenly(hass):
+    sensors = [f"sensor.probe_{n}" for n in range(11)]
+    for s in sensors:
+        hass.states.async_set(s, "70", {"device_class": "temperature", "unit_of_measurement": "°F"})
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"probes": sensors, "notify": []})
+    while r["type"] == "form":  # each probe's limit
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"limit_alert": "off"})
+    await hass.async_block_till_done()
+    colors = [s.data["color"] for s in r["result"].subentries.values()]
+    assert len(set(colors[:8])) == 8 and colors[8:] == colors[:3]
+
+
 async def test_only_people_with_control_can_change_settings(kitchen, card, hass_admin_user):
     hass_admin_user.groups = []
     refused = await card.ask("settings/change", changes={"reminders": False})
