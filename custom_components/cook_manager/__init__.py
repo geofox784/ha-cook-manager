@@ -7,7 +7,6 @@ from pathlib import Path
 import probatio as vol
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_DEVICE_ID, ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
@@ -22,7 +21,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import websocket
 from .const import DOMAIN, ISSUE_POLLING, PLATFORMS, SIGNAL_SETTINGS, VERSION
-from .manager import CookManagerEntry, Manager
+from .manager import CookManagerEntry, Manager, running_manager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = f"/{DOMAIN}/cook-manager-card.js"
@@ -39,10 +38,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def set_target(call: ServiceCall) -> None:
         """Set the same high alarm on the chosen probes, once."""
-        entries = hass.config_entries.async_entries(DOMAIN)
-        if not entries or entries[0].state is not ConfigEntryState.LOADED:
+        if (manager := running_manager(hass)) is None:
             raise ServiceValidationError("Cook Manager isn't running")
-        manager: Manager = entries[0].runtime_data
         registry = dr.async_get(hass)
         probe_ids = []
         for device_id in call.data[ATTR_DEVICE_ID]:

@@ -162,6 +162,17 @@ def to_shown(what: What, value: Any, celsius: bool) -> Any:
     return round(value, 1) if isinstance(value, float) else value
 
 
+def from_shown(what: What, value: float, celsius: bool) -> float:
+    """Return what to save for a number in the user's own unit, or in minutes."""
+    if what is What.TIME:
+        return value * 60.0
+    if celsius and what in (What.TEMPERATURE, What.PRESETS):
+        return value * 1.8 + 32
+    if celsius and what is What.DIFFERENCE:
+        return value * 1.8
+    return float(value)
+
+
 def limits(rule: Rule, celsius: bool) -> tuple[float, float]:
     """Return the lowest and highest value that may be entered."""
     if rule.what is What.TIME:
@@ -175,13 +186,7 @@ def _number(rule: Rule, value: Any, celsius: bool) -> float:
     low, high = limits(rule, celsius)
     if isinstance(value, bool) or not isinstance(value, int | float) or not low <= value <= high:
         raise ValueError(f"Enter a number from {low:g} to {high:g}")
-    if rule.what is What.TIME:
-        return value * 60.0
-    if celsius and rule.what in (What.TEMPERATURE, What.PRESETS):
-        return value * 1.8 + 32
-    if celsius and rule.what is What.DIFFERENCE:
-        return value * 1.8
-    return float(value)
+    return from_shown(rule.what, value, celsius)
 
 
 def _from_shown(key: str, value: Any, celsius: bool) -> Any:

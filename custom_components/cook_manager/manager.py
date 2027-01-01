@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, UnitOfTemperature
 from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
@@ -51,6 +51,14 @@ GATEWAY_TRANSMIT = 60.0  # the longest it can be set to, for when we don't know
 FAHRENHEIT = UnitOfTemperature.FAHRENHEIT
 
 type CookManagerEntry = ConfigEntry[Manager]
+
+
+@callback
+def running_manager(hass: HomeAssistant) -> Manager | None:
+    """Return the manager, or None while Cook Manager isn't running."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    loaded = entries and entries[0].state is ConfigEntryState.LOADED
+    return entries[0].runtime_data if loaded else None
 
 
 def _number(state: State | None) -> float | None:
@@ -194,6 +202,13 @@ class Manager:
     def limit_level(self, probe_id: str) -> Level:
         """Return how a probe's "too hot" alert is sent. Changing that takes no reload."""
         return Level(self.entry.subentries[probe_id].data.get(CONF_LIMIT_ALERT, Level.CRITICAL))
+
+    def alarm_reaches_phone(self, probe: Probe) -> bool:
+        """Return whether any phone is told when one of a probe's alarms triggers."""
+        return (
+            probe.notify and self.engine.settings.level(probe.role) is not Level.OFF
+            and any(phone not in self.phones_off for phone in self.phones)
+        )
 
     def format_temperature(self, value: float | None) -> str:
         """Return a temperature in the user's own unit."""
