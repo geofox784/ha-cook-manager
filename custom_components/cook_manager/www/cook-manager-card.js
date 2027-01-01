@@ -176,25 +176,30 @@ dialog[open] { display: flex; flex-direction: column; }
 .main { min-height: 48px; padding: 0 20px; border-radius: 12px; font-weight: 600; background: var(--primary-color); color: var(--text-primary-color, #fff); }
 .main.end { background: var(--secondary-background-color); color: var(--primary-text-color); }
 .main.sure { background: var(--error-color); color: #fff; }
-.probes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); align-content: start; }
-.probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 4px 4px 12px; display: grid; align-content: start; }
+.probes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-content: start; }
+.probe { border: 1px solid var(--divider-color); border-radius: 12px; padding: 4px 6px 6px 12px; display: grid; grid-template-columns: minmax(0, 1fr) 184px; gap: 0 6px; align-content: start; }
+.probe .dot { width: 24px; height: 24px; }
+.probe .hint { grid-column: 1 / -1; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
-.top { display: flex; align-items: center; min-width: 0; }
 .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
-.read { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 10px; text-align: left; }
+.read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
 .who { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.temp { font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.who .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.temp { margin-top: 10px; font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hit .temp { color: var(--error-color); }
 .old .temp { color: var(--secondary-text-color); }
-.rate { display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); font-size: 14px; font-variant-numeric: tabular-nums; }
+.rate { display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); font-size: 13px; font-variant-numeric: tabular-nums; }
 .rate ha-icon { --mdc-icon-size: 18px; transition: transform .3s; }
-.off { min-width: 40px; min-height: 44px; color: var(--secondary-text-color); font-size: 14px; border-radius: 10px; --mdc-icon-size: 18px; }
+.off { flex: none; min-width: 36px; min-height: 44px; color: var(--secondary-text-color); font-size: 14px; border-radius: 10px; --mdc-icon-size: 18px; }
 .off span, .off.sure ha-icon { display: none; }
 .off.sure { padding: 0 8px; color: var(--error-color); font-weight: 600; }
 .off.sure span { display: inline; }
-.alarm { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
-.bell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; text-align: left; border-radius: 10px; color: var(--secondary-text-color); font-size: 14px; line-height: 1.25; }
+.alarm:has(.sure) > :nth-child(2) { display: none; }
+.alarm { display: flex; align-items: center; gap: 4px; }
+.alarm .target { flex: 1; min-width: 0; }
+.alarm .zone:last-child { margin-right: 40px; }
+.bell { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; border-radius: 10px; color: var(--secondary-text-color); font-size: 14px; line-height: 1.25; --mdc-icon-size: 20px; }
 .bell small { display: block; font-size: 13px; font-weight: 400; }
 .bell[aria-pressed="true"] { color: var(--primary-text-color); font-weight: 600; }
 .bell.ringing, .bell.ringing small { color: var(--error-color); font-weight: 600; }
@@ -217,6 +222,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .foot .pick { margin-left: 4px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .temp { margin-left: -24px; font-size: 26px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
 [hidden] { display: none !important; }
@@ -403,11 +409,12 @@ class CookManagerCard extends HTMLElement {
 
   _buildProbe(p) {
     const t = this._ui.probes[p.id] = {};
-    const alarm = (sw, target, triggered, label, preset) => {
+    const alarm = (sw, target, triggered, label, preset, off = null) => {
       const text = el("small");
       const bell = el("button", { className: "bell", onclick: () => this._toggle(sw) }, el("ha-icon"), el("span", {}, label, text));
       (t.alarms ??= []).push({ sw, triggered, bell, text });
-      return el("div", { className: "alarm" }, bell, preset, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`));
+      return [el("div", { className: "alarm" }, bell, preset, off),
+        el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`))];
     };
     t.temp = el("span", { className: "temp" });
     t.arrow = icon("arrow-right"); t.rate = el("span");
@@ -425,12 +432,12 @@ class CookManagerCard extends HTMLElement {
     } }, icon("close"), el("span", {}, "Remove?"));
     const food = p.role === "meat";
     t.tile = el("div", { className: "probe" },
-      el("div", { className: "top" },
-        el("button", { className: "read", onclick: () => this._info(p.temperature) }, dot(p.color),
-          el("span", { className: "who" }, el("span", { className: "name", textContent: p.name }), t.status), t.temp),
-        t.off), t.hint,
-      alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high")),
-      !food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : null);
+      el("button", { className: "read", onclick: () => this._info(p.temperature) }, dot(p.color),
+        el("span", { className: "who" }, el("span", { className: "name", textContent: p.name }), t.status, t.temp)),
+      el("div", {},
+        ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
+        ...(!food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : [])),
+      t.hint);
     t.chip = el("button", { className: "chip", title: `Use ${p.name}`, onclick: () => this._call(p.in_use, "turn_on") }, dot(p.color), p.name);
     this._ui.idle.append(t.chip);
     return t.tile;
@@ -802,7 +809,7 @@ class CookManagerCard extends HTMLElement {
         t.arrow.style.transform = `rotate(${Math.abs(rate) < 1 ? 0 : -Math.round(Math.atan(perMin) * 180 / Math.PI)}deg)`;
       }
       setText(t.rate, hot ? "Too hot for the probe" : !fresh ? (shown == null ? "No reading yet" : this._lastSeen(p))
-        : rate == null ? "Working out the rate" : `${(perMinute ? rate / 60 : rate).toFixed(perMinute ? 1 : 0).replace(/^-(0(?:\.0)?)$/, "$1").replace("-", "−")} ${unit}`);
+        : rate == null ? "No rate yet" : `${(perMinute ? rate / 60 : rate).toFixed(perMinute ? 1 : 0).replace(/^-(0(?:\.0)?)$/, "$1").replace("-", "−")} ${unit}`);
       t.off.classList.toggle("sure", !!t.sure);
       const looks = this._suggested(p);
       t.hint.hidden = !looks;
