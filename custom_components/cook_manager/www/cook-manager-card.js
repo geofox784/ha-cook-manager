@@ -238,9 +238,14 @@ dialog[open] { display: flex; flex-direction: column; }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
 /* Beside the temperature and under the dot. The level fills it from the left */
 .line { position: relative; display: block; margin-top: 10px; }
-.battery { --ink: var(--primary-text-color); --on: var(--card-background-color, #fff); --rest: 55%; position: absolute; left: -33px; top: 50%; transform: translateY(-50%); box-sizing: border-box; width: 25px; height: 14px; border-radius: 4.5px; text-align: center; color: var(--on); font-size: 11px; font-weight: 700; line-height: 14px; letter-spacing: -.3px; font-variant-numeric: tabular-nums;
+.battery { --ink: var(--primary-text-color); --on: var(--card-background-color, #fff); --rest: 55%; position: absolute; left: -32px; top: calc(50% - 5.5px); width: 22px; height: 11px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--on); font-size: 9.5px; font-weight: 700; line-height: 11px;
   background: linear-gradient(to right, var(--ink) var(--level, 0%), color-mix(in srgb, var(--ink) var(--rest), var(--on)) var(--level, 0%)); }
-.battery::after { content: ""; position: absolute; left: calc(100% + 1px); top: 5px; width: 1.5px; height: 4px; border-radius: 0 1.5px 1.5px 0; background: color-mix(in srgb, var(--ink) var(--rest), var(--on)); }
+.battery::after { content: ""; position: absolute; left: calc(100% + 1px); top: 3.5px; width: 1.5px; height: 4px; border-radius: 0 1.5px 1.5px 0; background: color-mix(in srgb, var(--ink) var(--rest), var(--on)); }
+/* On a layer of its own, box and digits are rounded to the same pixels, at any zoom */
+.battery { will-change: transform; }
+.battery[hidden] { display: none; }
+/* Centers the digits themselves, not the line with its room for descenders */
+.battery span { display: block; text-box: trim-both cap alphabetic; translate: 0 -.1px; }
 .battery.low { --ink: var(--error-color); --rest: 82%; color: #fff; }
 .who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -295,7 +300,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot > span { margin-right: 4px; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { font-size: 26px; } .battery { left: -27px; width: 23px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { font-size: 26px; } .battery { left: -26px; } }
 @container (max-width: 339px) { .battery { display: none; } .temp { margin-left: -24px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
@@ -527,7 +532,8 @@ class CookManagerCard extends HTMLElement {
         el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`, t.bad))];
     };
     t.temp = el("span", { className: "temp" });
-    t.battery = el("span", { className: "battery", hidden: true, onclick: (e) => { e.stopPropagation(); this._info(this._settings.probes[p.id].battery); } });
+    t.charge = el("span");
+    t.battery = el("span", { className: "battery", hidden: true, onclick: (e) => { e.stopPropagation(); this._info(this._settings.probes[p.id].battery); } }, t.charge);
     t.arrow = icon("arrow-right"); t.rate = el("span");
     t.status = el("span", { className: "rate" }, t.arrow, t.rate);
     t.looks = el("span");
@@ -1113,7 +1119,7 @@ class CookManagerCard extends HTMLElement {
       if (battery) {
         // Like the temperature, the level is only current while the probe, or the gateway it's wired to, reports
         const known = charge != null && (wired && hub.gateway_connected ? this._on(hub.gateway_connected) : fresh);
-        setText(t.battery, known ? String(Math.round(charge)) : "?");
+        setText(t.charge, known ? String(Math.round(charge)) : "?");
         t.battery.style.setProperty("--level", `${known ? charge : 0}%`);
         t.battery.classList.toggle("low", known && charge <= this._setting("battery_low"));
         t.battery.title = `${wired ? "Gateway battery" : "Battery"}: ${charge == null ? "unknown" : `${Math.round(charge)}%${known ? "" : " when last seen"}`}`;
