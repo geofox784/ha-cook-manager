@@ -1,4 +1,4 @@
-"""Start, end, undo an end, and arm every meat probe at the master target."""
+"""Start, end, undo an end, and arm every food probe at the master target."""
 
 from __future__ import annotations
 

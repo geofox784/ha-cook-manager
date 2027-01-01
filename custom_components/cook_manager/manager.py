@@ -20,11 +20,14 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import settings as setting_rules
 from . import thermoworks
 from .const import (
+    COLORS,
+    CONF_COLOR,
     CONF_GATEWAY,
     CONF_LIMIT,
     CONF_LIMIT_ALERT,
@@ -73,6 +76,25 @@ def _timestamp(value: Any) -> float | None:
         return value.timestamp()
     parsed = dt_util.parse_datetime(value) if isinstance(value, str) else None
     return parsed.timestamp() if parsed else None
+
+
+def phone_name(hass: HomeAssistant, service: str) -> str:
+    """Return what the owner calls a phone, if the companion app says."""
+    service = service.removeprefix("notify.")
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        name = entry.data.get("device_name", "")
+        if name and slugify(f"mobile_app_{name}") == service:
+            return name
+    return service.removeprefix("mobile_app_").replace("_", " ").capitalize()
+
+
+@callback
+def phone_services(hass: HomeAssistant) -> list[str]:
+    """Return what can notify a phone or tablet with the Home Assistant app."""
+    return sorted(
+        name for name in hass.services.async_services().get("notify", {})
+        if name.startswith("mobile_app_")
+    )
 
 
 class Manager:
@@ -248,12 +270,27 @@ class Manager:
         registry = dr.async_get(self.hass)
         devices = {
             i: registry.async_get_device_by_identifier((DOMAIN, i), self.entry.entry_id)
-            for i, probe in self.engine.probes.items() if probe.limit is not None
+            for i in self.engine.probes
         }
+        chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
             "presets": setting_rules.describe_presets(self.celsius),
-            "limit_alerts": {d.id: self.limit_level(i) for i, d in devices.items() if d},
+            "colors": COLORS,
+            "probes": {
+                d.id: {
+                    "role": self.engine.probes[i].role,
+                    "color": self.subentries[i].data[CONF_COLOR],
+                    "limit_alert": (
+                        None if self.engine.probes[i].limit is None else self.limit_level(i)
+                    ),
+                }
+                for i, d in devices.items() if d
+            },
+            "more_phones": [
+                {"service": service, "name": phone_name(self.hass, service)}
+                for service in phone_services(self.hass) if service not in chosen
+            ],
         }
 
     # Readings

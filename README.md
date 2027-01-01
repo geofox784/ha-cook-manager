@@ -40,11 +40,18 @@ cards:
   - type: custom:cook-manager-card
 ```
 
-The time buttons are remembered separately on each device.
+The chart starts on *This cook* during a cook. Another time picked from the list above it is
+remembered separately on each device.
+
+Each probe's arrow points sideways while the temperature is level, and turns further up or down the
+faster it changes. A triggered alarm turns its probe red. A probe that stopped reporting shows
+---- instead of a number, with when it was last seen. The card follows Home Assistant's light or
+dark theme.
 
 The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
-integration, so they apply on all devices and when no dashboard is open. *Configure* only has the
-setup: probes, phones, the gateway and the polling interval.
+integration, so they apply on all devices and when no dashboard is open. It also switches
+a probe between food and air, changes its color and adds phones. *Configure* has the rest of the
+setup: the gateway, the polling interval and removing phones.
 
 ## How it behaves
 
@@ -52,20 +59,20 @@ These are the defaults. The gear can change the temperatures and times.
 
 | | |
 |---|---|
-| **A cook starts** | when you arm an alarm or press Start cook; when a meat probe with an armed alarm passes 100 °F; or when an ambient probe passes 120 °F. You get no notification |
-| **Its start time** | can be moved earlier or later, on the card or with the *Start time* entity. During a cook the chart begins there, unless you pick another time range |
-| **It asks first** | when a meat probe with no armed alarm passes 100 °F, whether or not a cook is running |
-| **A cook ends** | when every meat probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after 2 hours of hearing nothing. Automatic starts and ends can each be turned off |
-| **It never ends** | because meat is still cold, or during an outage of less than 2 hours |
+| **A cook starts** | when you arm an alarm or press *Start cook*; when a food probe with an armed alarm passes 100 °F; or when an ambient probe passes 120 °F. You get no notification |
+| **Its start time** | can be moved earlier or later, on the card or with the *Cook started time* entity. During a cook the chart begins there, unless you pick another time range |
+| **It asks first** | when a food probe with no armed alarm passes 100 °F, whether or not a cook is running. Its *Set high alarm* button lets you type the temperature in the alert |
+| **A cook ends** | when every food probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after 2 hours of hearing nothing. Automatic starts and ends can each be turned off |
+| **It never ends** | because food is still cold, or during an outage of less than 2 hours |
 | **Ending a cook** | disarms every alarm and keeps the targets. If it ends by itself, or you end it from one alert while other alarms are armed, you get a notification with *Undo* |
 | **Undo** | brings back the cook, its start time and its alarms. It's also on the card, for 12 hours or until the next cook |
 | **A probe that returns hot** | after a cook ended because of silence brings back the cook and its alarms by itself, and you're told |
-| **Setting a target** | arms the alarm, for one probe or for all meat probes |
-| **A meat alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
+| **Setting a target** | arms the alarm, for one probe or for all food probes |
+| **A food alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
-| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Meat and smoker alarms each have their own time |
-| **"Almost done"** | comes 10 °F before a meat target |
-| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row past it by less. Its reminders stop when the temperature is back in range |
+| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and smoker alarms each have their own time |
+| **"Almost done"** | comes 10 °F before a food probe's target |
+| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row in the warning zone, which is anything nearer than that. The chart shades the zone and draws a dashed line where the immediate alert starts. Change the zone with the button next to each ambient alarm on the card. Its reminders stop when the temperature is back in range |
 | **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
 | **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
@@ -82,9 +89,9 @@ that off too, and the card still has *Undo*.
 Each phone has an *Alerts to …* switch on the Cook Manager device, so automations can change who
 gets alerts. The card warns you when every phone is off.
 
-### Meat presets
+### Food presets
 
-Pick a cut or doneness under a meat probe to set its target. You can add your own behind the gear.
+Pick a cut or doneness beside a food probe's target to set its target. You can add your own behind the gear.
 The built-in ones are finished temperatures: doneness from
 [ThermoWorks](https://thermoworks.com/blogs/thermoblog/chef-recommended-tw-approved), safe minimums
 from [FoodSafety.gov](https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures),
@@ -130,8 +137,8 @@ under **Settings → Voice assistants → Expose**:
 |---|---|
 | See a probe and the cook | any Cook Manager entity of that probe |
 | Set, arm or disarm a probe's alarm | its *High alarm* or *High target*, and for the low alarm *Low alarm* or *Low target* |
-| Start a cook | *Start cook* |
-| End a cook, and undo that | *End cook* |
+| Start a cook | *Cook: start* |
+| End a cook, and undo that | *Cook: end* |
 
 If Home Assistant exposes new entities by itself, it has already exposed the alarm switches.
 Ending a cook disarms every alarm, including those of probes you didn't expose. The assistant is
@@ -156,7 +163,7 @@ data:
 
 ## Problems
 
-- **A probe says "Not reporting":** it has been silent for longer than its dropout alert allows,
+- **A probe says "Last seen":** it has been silent for longer than its dropout alert allows,
   or its reading is too old. Sources often keep showing the last
   reading, so Cook Manager goes by when it was measured.
 - **Everything is unavailable:** ThermoWorks' request limit may have run out. Each download

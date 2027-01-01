@@ -11,11 +11,10 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import slugify
 
 from .engine import Engine, Notify, Probe, Role
 from .entity import CookEntity, ProbeEntity
-from .manager import CookManagerEntry, Manager
+from .manager import CookManagerEntry, Manager, phone_name
 from .settings import Level, Settings
 
 
@@ -179,15 +178,6 @@ class ProbeSwitch(ProbeEntity, SwitchEntity):
         self._set(False)
 
 
-def _phone_name(hass: HomeAssistant, service: str) -> str:
-    """Return what the owner calls a phone, if the companion app says."""
-    for entry in hass.config_entries.async_entries("mobile_app"):
-        name = entry.data.get("device_name", "")
-        if name and slugify(f"mobile_app_{name}") == service:
-            return name
-    return service.removeprefix("mobile_app_").replace("_", " ").capitalize()
-
-
 class Phone(CookEntity, SwitchEntity):
     """Whether one of the chosen phones gets alerts."""
 
@@ -198,7 +188,7 @@ class Phone(CookEntity, SwitchEntity):
         super().__init__(manager, "phone")
         self._service = service
         self._attr_unique_id = f"{manager.entry.entry_id}_phone_{service}"
-        name = _phone_name(manager.hass, service.removeprefix("notify."))
+        name = phone_name(manager.hass, service)
         self._attr_translation_placeholders = {"phone": name}
 
     @property

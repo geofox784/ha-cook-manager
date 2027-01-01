@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Event, callback
 
-from .engine import MODES, EndReason, Kind, Mode, Notify, Role
-from .settings import Level, What, to_shown
+from .engine import MODES, EndReason, Kind, Mode, Notify, Probe, Role
+from .settings import LOWEST_TARGET, Level, What, from_shown, to_shown
 
 if TYPE_CHECKING:
     from .manager import Manager
@@ -73,8 +74,8 @@ class Notifications:
         """Remember the manager."""
         self.manager = manager
 
-    async def async_send(self, note: Notify) -> None:
-        """Send a notification to every chosen phone."""
+    async def async_send(self, note: Notify, problem: str = "") -> None:
+        """Send a notification to every chosen phone, starting with what went wrong."""
         if note.kind is Kind.HANDLED:
             assert note.about
             await self._send({
@@ -92,6 +93,7 @@ class Notifications:
             "notification_icon": _ICONS[note.kind],
             "actions": [
                 {"action": f"{_PREFIX}_{verb}_{token}", "title": text}
+                | (self._typing if verb == "SETALARM" else {})
                 for verb, token, text in buttons
             ],
         }
@@ -107,7 +109,17 @@ class Notifications:
             data["channel"] = "alarm_stream"
         elif note.kind in _URGENT:
             data["push"] = {"interruption-level": "time-sensitive"}
-        await self._send({"title": title, "message": message, "data": data})
+        await self._send({"title": title, "message": problem + message, "data": data})
+
+    @property
+    def _typing(self) -> dict[str, str]:
+        """Return what makes a button ask for a temperature. Android only needs the first."""
+        unit = self.manager.hass.config.units.temperature_unit
+        return {
+            "behavior": "textInput",
+            "textInputButtonTitle": "Set",
+            "textInputPlaceholder": f"Temperature in {unit}",
+        }
 
     def _level(self, note: Notify) -> Level:
         """Return how the user wants to get this kind of alert."""
@@ -184,9 +196,9 @@ class Notifications:
                 token = f"{note.probe_id}_{probe.episode}"
                 return (
                     f"{name} is heating up",
-                    f"It's at {show(note.value)} with no alarm. Would you like to arm its high "
-                    f"alarm at {show(probe.high.target)}{', or just start a cook' * (not end)}?",
-                    [("SETALARM", token, "Arm alarm"),
+                    f"It's at {show(note.value)} with no alarm. Would you like to set a high alarm"
+                    f"{', or just start a cook' * (not end)}?",
+                    [("SETALARM", token, "Set high alarm"),
                      *([] if end else [("STARTCOOK", token, "Start cook")])],
                 )
             case Kind.PROBE_SILENT:
@@ -316,6 +328,22 @@ class Notifications:
             if not probe or str(probe.episode) != token[1] or probe.start_ready:
                 _LOGGER.debug("Ignoring an old notification button")
             elif verb == "SETALARM" and not probe.high.armed:
-                manager.apply(engine.set_high(probe.id, now, armed=True))
+                self._set_typed(probe, str(event.data.get("reply_text") or ""))
             elif verb == "STARTCOOK" and not engine.active:
                 manager.apply(engine.start(now))
+
+    @callback
+    def _set_typed(self, probe: Probe, text: str) -> None:
+        """Arm a probe's high alarm at the temperature typed in an alert, or ask again."""
+        manager, celsius = self.manager, self.manager.celsius
+        most = manager.engine.settings.max_target
+        number = re.search(r"-?\d+(?:[.,]\d+)?", text)
+        typed = float(number[0].replace(",", ".")) if number else 0.0
+        target = from_shown(What.TEMPERATURE, typed, celsius)
+        if number and LOWEST_TARGET <= target <= most:
+            manager.apply(manager.engine.set_high(probe.id, manager.now(), True, target))
+            return
+        show = manager.format_temperature
+        problem = f"Enter a temperature from {show(LOWEST_TARGET)} to {show(most)}. "
+        note = Notify(Kind.HOT_NO_ALARM, probe.id, probe.value)
+        manager.hass.async_create_task(self.async_send(note, problem))

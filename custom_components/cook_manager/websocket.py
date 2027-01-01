@@ -13,15 +13,24 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import CONF_LIMIT_ALERT, DOMAIN, SIGNAL_SETTINGS
-from .manager import Manager, running_manager
+from .const import (
+    COLORS,
+    CONF_COLOR,
+    CONF_LIMIT_ALERT,
+    CONF_NOTIFY,
+    CONF_ROLE,
+    DOMAIN,
+    SIGNAL_SETTINGS,
+)
+from .engine import Role
+from .manager import Manager, phone_services, running_manager
 from .settings import Level
 
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands."""
-    for command in (subscribe, change, change_limit_alert):
+    for command in (subscribe, change, change_probe, add_phone):
         websocket_api.async_register_command(hass, command)
 
 
@@ -52,9 +61,10 @@ def subscribe(
     @callback
     def send() -> None:
         manager = running_manager(hass)
-        connection.send_message(websocket_api.event_message(
-            msg["id"], manager.describe_settings() if manager else None
-        ))
+        settings = manager.describe_settings() if manager else None
+        if settings and not connection.user.is_admin:
+            del settings["more_phones"]  # only administrators may add one
+        connection.send_message(websocket_api.event_message(msg["id"], settings))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, send)
     connection.send_result(msg["id"])
@@ -81,15 +91,17 @@ def change(
 
 
 @websocket_api.websocket_command({
-    vol.Required("type"): "cook_manager/limit_alert/change",
+    vol.Required("type"): "cook_manager/probe/change",
     vol.Required("device_id"): cv.string,
-    vol.Required("alert"): vol.Coerce(Level),
+    vol.Optional(CONF_ROLE): vol.Coerce(Role),
+    vol.Optional(CONF_COLOR): vol.In(COLORS),
+    vol.Optional(CONF_LIMIT_ALERT): vol.Coerce(Level),
 })
 @callback
-def change_limit_alert(
+def change_probe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Change how a probe's "too hot" alert is sent. It's kept with the probe's setup."""
+    """Change what is kept with a probe's setup. All but the alert's level take a reload."""
     if (manager := _allowed(hass, connection, msg)) is None:
         return
     device = dr.async_get(hass).async_get(msg["device_id"])
@@ -101,7 +113,30 @@ def change_limit_alert(
         connection.send_error(msg["id"], "invalid", "That isn't a Cook Manager probe")
         return
     sub = manager.entry.subentries[probe_id]
-    hass.config_entries.async_update_subentry(
-        manager.entry, sub, data={**sub.data, CONF_LIMIT_ALERT: msg["alert"].value}
+    changes = {
+        key: str(msg[key]) for key in (CONF_ROLE, CONF_COLOR, CONF_LIMIT_ALERT) if key in msg
+    }
+    hass.config_entries.async_update_subentry(manager.entry, sub, data={**sub.data, **changes})
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "cook_manager/phone/add",
+    vol.Required("service"): cv.string,
+})
+@websocket_api.require_admin
+@callback
+def add_phone(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send alerts to one more phone."""
+    if (manager := _allowed(hass, connection, msg)) is None:
+        return
+    if msg["service"] not in phone_services(hass):
+        connection.send_error(msg["id"], "invalid", "That phone can't be reached")
+        return
+    phones = list(dict.fromkeys([*manager.phones, msg["service"]]))
+    hass.config_entries.async_update_entry(
+        manager.entry, options={**manager.entry.options, CONF_NOTIFY: phones}
     )
     connection.send_result(msg["id"])
