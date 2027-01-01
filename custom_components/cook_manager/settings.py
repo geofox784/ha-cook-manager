@@ -139,6 +139,7 @@ class Settings:
     no_alarm_end: float = _setting(60.0, What.TIME, 0, 240)
 
     rate_window: float = _setting(600.0, What.TIME, 3, 60)
+    show_rate: bool = _setting(True, What.SWITCH)
     rate_per: Per = _setting(Per.MINUTE, What.CHOICE, choices=Per)
     fine_steps: bool = _setting(False, What.SWITCH)
     whole_degrees: bool = _setting(False, What.SWITCH)
