@@ -37,7 +37,6 @@ class What(StrEnum):
     TIME = "time"
     TEMPERATURE = "temperature"
     DIFFERENCE = "difference"  # a number of degrees, converted between units
-    DEGREES = "degrees"  # a number of degrees in the user's own unit, whichever that is
     PERCENT = "percent"
     PRESETS = "presets"
 
@@ -96,7 +95,7 @@ class Settings:
 
     rate_window: float = _setting(600.0, What.TIME, 3, 60)
     rate_per: Per = _setting(Per.MINUTE, What.CHOICE, choices=Per)
-    target_step: float = _setting(1.0, What.DEGREES, 1, 25)
+    fine_steps: bool = _setting(False, What.SWITCH)
     max_target: float = _setting(600.0, What.TEMPERATURE, 200, 1200)
     meat_chart_low: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)
     meat_chart_high: float | None = _setting(None, What.TEMPERATURE, -50, 1200, empty=True)

@@ -44,8 +44,8 @@ The chart starts on *This cook* during a cook. Another time picked from the list
 remembered separately on each device.
 
 Each probe's arrow points sideways while the temperature is level, and turns further up or down the
-faster it changes. A triggered alarm turns its probe red. A probe that stopped reporting shows its
-last reading as an outline, with when it was last seen. The card follows Home Assistant's light or
+faster it changes. A triggered alarm turns its probe red. A probe that stopped reporting shows
+---- instead of a number, with when it was last seen. The card follows Home Assistant's light or
 dark theme.
 
 The gear on the card has every setting, each with an ⓘ that explains it. They are saved in the
@@ -72,7 +72,7 @@ These are the defaults. The gear can change the temperatures and times.
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
 | **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and smoker alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a food probe's target |
-| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row in the warning zone, which is anything nearer than that. Its reminders stop when the temperature is back in range |
+| **An ambient alarm triggers** | at once when the reading is more than 25 °F past its limit, or after 3 minutes in a row in the warning zone, which is anything nearer than that. The chart shades the zone and draws a dashed line where the immediate alert starts. Change the zone with the button next to each ambient alarm on the card. Its reminders stop when the temperature is back in range |
 | **Low alarms** | are only for ambient probes, and wait until the probe has been above the limit |
 | **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
