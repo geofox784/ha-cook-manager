@@ -148,7 +148,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .row .name { flex: 1 1 72px; }
 .row select { flex: 1 1 0; min-width: 0; max-width: 340px; }
 .pair { flex-wrap: nowrap; }
-.pair .name { flex: 1 0 auto; max-width: 45%; }
+.pair .name { flex: 0 0 auto; width: 30%; max-width: 160px; }
 .row label { flex: none; }
 .row input { width: 64px; }
 .info { min-width: 44px; min-height: 44px; color: var(--secondary-text-color); }
@@ -796,7 +796,7 @@ class CookManagerCard extends HTMLElement {
       const state = this._state(d.p.dropout_alert);
       const options = state?.attributes.options ?? [];
       if (d.select.length !== options.length) {
-        d.select.replaceChildren(...options.map((o) => el("option", { value: o }, this._hass.formatEntityState?.(state, o) ?? o)));
+        d.select.replaceChildren(...options.map((o) => el("option", { value: o }, (this._hass.formatEntityState?.(state, o) ?? o).replace("ThermoWorks ", ""))));
       }
       if (this.shadowRoot.activeElement !== d.select) d.select.value = state?.state;
       d.custom.hidden = state?.state !== "custom";
