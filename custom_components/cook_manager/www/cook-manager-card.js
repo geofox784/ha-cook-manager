@@ -1,6 +1,6 @@
 /* Cook Manager card. No dependencies, no build step. One layout that adapts to its own width. */
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
-const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--cook-manager-black)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
+const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "#111111", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
 const STORE = "cook-manager-card-window";
 const COOK_STORE = "cook-manager-card-cook-window";
 /* The dropout modes, for the info window: how often a probe reports at a steady temperature, how
@@ -78,7 +78,10 @@ const svg = (tag, attrs, text) => {
   return node;
 };
 const icon = (name) => el("ha-icon", { icon: `mdi:${name}` });
-const dot = (color) => el("span", { className: "dot", style: `background:${color}` });
+/* Black gets a thin outline in the theme's text color, so that it shows on a dark card too. */
+const EDGE = "var(--primary-text-color)";
+const dark = (color) => color === COLORS.black;
+const dot = (color) => el("span", { className: dark(color) ? "dot edge" : "dot", style: `background:${color}` });
 const num = (state) => {
   const v = state ? parseFloat(state.state) : NaN;
   return Number.isFinite(v) ? v : null;
@@ -181,7 +184,8 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe .dot { width: 24px; height: 24px; }
 .probe .hint { grid-column: 1 / -1; }
 .probe.hit { border-color: var(--error-color); box-shadow: inset 0 0 0 1px var(--error-color); background: color-mix(in srgb, var(--error-color) 9%, transparent); }
-.dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+.dot { width: 18px; height: 18px; border-radius: 50%; flex: none; box-sizing: border-box; }
+.edge { border: 1.5px solid var(--primary-text-color); }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
 .who { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -282,8 +286,6 @@ class CookManagerCard extends HTMLElement {
   set hass(hass) {
     const old = this._hass;
     this._hass = hass;
-    // Black can't be seen on a dark card. This gray is just clear enough to tell apart there (3:1)
-    this.style.setProperty("--cook-manager-black", hass.themes?.darkMode ? "#6e6e6e" : "#111111");
     if (hass.connected === false) this._unfollow(); else this._follow();
     if (!old || old.entities !== hass.entities || old.devices !== hass.devices || !this._ids || this._moved()) this._discover();
     if (old && !Object.values(this._ids.all).some((id) => old.states[id] !== hass.states[id])) return;
@@ -937,10 +939,14 @@ class CookManagerCard extends HTMLElement {
     const dashes = lines.flatMap(({ p, targets: own }) => own.map((a) => ({ color: p.color, at: y(a.edge) }))).sort((a, b) => a.at - b.at);
     while (dashes.length) {
       const same = dashes.splice(0, dashes.findIndex((d) => d.at - dashes[0].at > 1.5) >>> 0);
-      same.forEach((d, i) => inside.append(svg("line", {
-        x1: L, x2: W - R, y1: same[0].at, y2: same[0].at, style: `stroke:${d.color}`, "stroke-width": 1.5,
-        "stroke-dasharray": `6 ${same.length * 11 - 6}`, "stroke-dashoffset": -11 * i,
-      })));
+      same.forEach((d, i) => {
+        const line = (color, width, long) => inside.append(svg("line", {
+          x1: L, x2: W - R, y1: same[0].at, y2: same[0].at, style: `stroke:${color}`, "stroke-width": width,
+          "stroke-dasharray": `${long} ${same.length * 11 - long}`, "stroke-dashoffset": (long - 6) / 2 - 11 * i,
+        }));
+        if (dark(d.color)) line(EDGE, 3.5, 8);
+        line(d.color, 1.5, 6);
+      });
     }
     for (const { p, points } of lines) {
       let d = "", px = -9, pt = 0;
@@ -950,7 +956,9 @@ class CookManagerCard extends HTMLElement {
         d += `${gap ? "M" : "L"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
         px = x(t); pt = t;
       });
-      if (d) inside.append(svg("path", { d, fill: "none", style: `stroke:${p.color}`, "stroke-width": 2.5, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      const line = (color, width) => inside.append(svg("path", { d, fill: "none", style: `stroke:${color}`, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      if (d && dark(p.color)) line(EDGE, 4.5);
+      if (d) line(p.color, 2.5);
     }
     let note = "";
     if (c.hover != null && c.hover >= L && c.hover <= W - R) {
@@ -961,7 +969,7 @@ class CookManagerCard extends HTMLElement {
         const near = points.reduce((best, q) => (!best || Math.abs(q[0] - at) < Math.abs(best[0] - at) ? q : best), null);
         if (!near) continue;
         parts.push(`${p.name} ${near[1].toFixed(0)}°`);
-        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color}` }));
+        inside.append(svg("circle", { cx: x(near[0]), cy: y(near[1]), r: 4.5, style: `fill:${p.color};stroke:${dark(p.color) ? EDGE : "none"}` }));
       }
       note = [clock(at), ...parts].join("  ·  ");
     }
