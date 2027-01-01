@@ -870,3 +870,35 @@ def test_rate_follows_its_window_at_once():
     s.run(30, red=110)
     assert s.e.rate(p, s.t) == pytest.approx(0)
     assert s.e.rate(set_(s, rate_window=60).e.probes["red"], s.t) > 1
+
+
+def test_low_battery_is_told_once_until_charged():
+    s = Sim().run(1, red=70)
+    check = lambda level: s.take(s.e.check_battery("red", level, s.t))  # noqa: E731
+    check(21)
+    assert s.kinds() == []
+    for level in (20, 19, 21, 20):
+        check(level)
+    assert s.kinds() == [Kind.LOW_BATTERY]
+    data = s.e.dump()
+    s.e.low_batteries = []
+    s.e.load(data)
+    check(18)  # a restart doesn't repeat it
+    assert s.kinds() == [Kind.LOW_BATTERY]
+    check(90)
+    set_(s, battery_low=50)
+    check(45)
+    assert s.kinds() == [Kind.LOW_BATTERY, Kind.HANDLED, Kind.LOW_BATTERY]
+
+
+def test_low_battery_of_a_silent_or_muted_probe_is_not_told():
+    s = Sim().run(1, red=150).run(10)
+    assert s.e.check_battery("red", 5, s.t) == []  # docked, so it's an old level
+    s.run(1, red=150)
+    s.e.probes["red"].notify = False
+    assert s.e.check_battery("red", 5, s.t) == []
+    assert [n.probe_id for n in s.e.check_battery(None, 5, s.t)] == [None]
+    s.gateway_up = False
+    s.run(10)
+    s.e.low_batteries = []
+    assert s.e.check_battery(None, 5, s.t) == []

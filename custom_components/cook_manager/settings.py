@@ -114,6 +114,8 @@ class Settings:
     alert_cook_ended: Level = _alert()
     alert_cook_resumed: Level = _alert()
     alert_mode: Level = _alert()
+    alert_battery: Level = _alert()
+    battery_low: float = _setting(20.0, What.PERCENT, 5, 90)
     critical_volume: float = _setting(100.0, What.PERCENT, 10, 100, 5)
 
     almost_degrees: float = _setting(10.0, What.DIFFERENCE, 1, 100)

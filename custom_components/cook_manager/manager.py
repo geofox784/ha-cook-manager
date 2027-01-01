@@ -289,6 +289,7 @@ class Manager:
             i: registry.async_get_device_by_identifier((DOMAIN, i), self.entry.entry_id)
             for i in self.engine.probes
         }
+        gateway = self._battery(self.entry.options.get(CONF_GATEWAY, ""))
         chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
@@ -305,7 +306,10 @@ class Manager:
                     "color": self.subentries[i].data[CONF_COLOR],
                     "first_name": self.first_name(i),
                     "charted": self.engine.probes[i].charted,
-                    "battery": self._battery(self.subentries[i].data[CONF_TEMPERATURE]),
+                    "battery": (
+                        battery := self._battery(self.subentries[i].data[CONF_TEMPERATURE])
+                    ),
+                    "wired": battery is not None and battery == gateway,  # to the gateway
                     "limit": setting_rules.to_shown(
                         What.TEMPERATURE, self.engine.probes[i].limit, self.celsius
                     ),
@@ -450,6 +454,20 @@ class Manager:
             notes += self.engine.observe(probe_id, main[2], temperatures)
         return notes
 
+    def _check_batteries(self) -> list[Notify]:
+        """Check every battery once. A probe that is wired to the gateway has no own one."""
+        batteries: dict[str | None, str | None] = {
+            self._battery(self.entry.options.get(CONF_GATEWAY, "")): None
+        }
+        for probe_id, sub in self.subentries.items():
+            batteries.setdefault(self._battery(sub.data[CONF_TEMPERATURE]), probe_id)
+        notes: list[Notify] = []
+        for battery, probe_id in batteries.items():
+            level = _number(self.hass.states.get(battery)) if battery else None
+            if level is not None:
+                notes += self.engine.check_battery(probe_id, level, self.now())
+        return notes
+
     def _transmit_interval(self, entity_id: str) -> float:
         """Return how often the device behind an entity reports, or 0 if unknown."""
         other = self._sibling(entity_id, "-transmit-interval")
@@ -481,7 +499,7 @@ class Manager:
     @callback
     def _on_tick(self, _now: datetime) -> None:
         self._read_others()
-        notes = self._observe() + self.engine.tick(self.now())
+        notes = self._observe() + self._check_batteries() + self.engine.tick(self.now())
         self.apply(notes, save_in=1 if notes else 300)
 
     @callback

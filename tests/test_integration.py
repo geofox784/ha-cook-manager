@@ -907,3 +907,33 @@ async def test_test_probes_come_and_go(kitchen, card):
     test_probes.remove(k.hass, k.entry)
     await k.hass.async_block_till_done()
     assert set(k.hass.states.async_entity_ids()) - {GATEWAY} == before
+
+
+async def test_low_battery_alerts(hass, freezer):
+    """The gateway's battery is told about once, and not again for the probe wired to it."""
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    for name, entity_ids in (("red", [RED]), ("gateway", [PIT, GATEWAY])):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=other.entry_id, identifiers={("other", name)})
+        for entity_id in (*entity_ids, f"sensor.{name}_battery"):
+            er.async_get(hass).async_get_or_create(
+                "sensor", "other", entity_id, suggested_object_id=entity_id.split(".")[1],
+                device_id=device.id,
+                original_device_class="battery" if "battery" in entity_id else None)
+    k = await Kitchen(hass, freezer).start()
+    for name in ("red", "gateway"):
+        hass.states.async_set(f"sensor.{name}_battery", "50")
+    await k.run(1, red=70, pit=70)
+    assert k.titles == []
+    hass.states.async_set("sensor.red_battery", "15")
+    hass.states.async_set("sensor.gateway_battery", "20")
+    await k.run(2, red=70, pit=70)
+    assert sorted(k.titles) == ["Red has a low battery", "The gateway has a low battery"]
+    probes = k.entry.runtime_data.describe_settings()["probes"].values()
+    assert [(p["battery"], p["wired"]) for p in probes] == [
+        ("sensor.red_battery", False), ("sensor.gateway_battery", True)]
+    k.entry.runtime_data.change_settings({"alert_battery": "off", "battery_low": 60})
+    k.entry.runtime_data.engine.low_batteries.clear()
+    await k.run(1, red=70, pit=70)
+    assert len(k.titles) == 2

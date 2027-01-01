@@ -20,6 +20,8 @@ const TEXT = {
   alert_probe_silent: ["Probe stopped reporting", "Only for probes with an armed alarm. Lost contact, behind the cog above the probes, sets how long a probe may be silent."],
   alert_gateway: ["Gateway lost", "Also covers all probes going silent at once. Alarms can't sound until contact is back."],
   alert_mode: ["Probe seems to be in another mode", "Sent when a probe's reports don't fit its dropout setting. This card shows it too."],
+  alert_battery: ["Low battery", "Sent once when the battery of a probe or the gateway gets low, and again only after it was charged."],
+  battery_low: ["Battery is low at", "From here down you get the alert, and the battery on the probe's tile is red."],
   alert_cook_ended: ["Cook automatically ended", "Sent when a cook ends by itself, or when you end it from one alert while other alarms are armed. Turning this off doesn't stop cooks from ending. This card also has Undo."],
   alert_cook_resumed: ["Cook came back", "Sent when a cook ended because its probes went silent, and one returns still hot."],
   critical_volume: ["Critical volume on iPhone", "How loud critical alerts are. Android uses the phone's own alarm volume."],
@@ -59,7 +61,6 @@ const NEEDS = {
   end_silent: ["auto_end"], silent_end: ["auto_end", "end_silent"], end_outage: ["auto_end"], outage_end: ["auto_end", "end_outage"],
   end_no_alarm: ["auto_end"], no_alarm_end: ["auto_end", "end_no_alarm"], rate_per: ["show_rate"],
 };
-const LOW_BATTERY = 20; // percent, shown in red from here
 const OUTAGE = 900000; // a longer time between two readings isn't drawn across
 /* Each chart has its own of these, behind its cog. */
 const CHART_TEXT = {
@@ -235,15 +236,17 @@ dialog[open] { display: flex; flex-direction: column; }
 .probe .bad { grid-column: 1 / -1; color: var(--error-color); font-size: 14px; }
 .left { min-width: 0; display: flex; flex-direction: column; align-items: start; }
 .read { min-width: 0; padding-top: 8px; display: flex; align-items: flex-start; gap: 8px; text-align: left; }
-.mark { flex: none; width: 24px; display: flex; flex-direction: column; align-items: center; gap: 9px; }
-.battery { display: grid; justify-items: center; color: var(--secondary-text-color); font-size: 11px; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; --mdc-icon-size: 22px; }
-.battery.low { color: var(--error-color); font-weight: 600; }
-.old .battery { opacity: .6; }
+/* Beside the temperature and under the dot. The level fills it from the left */
+.line { position: relative; display: block; margin-top: 10px; }
+.battery { --ink: var(--primary-text-color); --on: var(--card-background-color, #fff); --rest: 55%; position: absolute; left: -33px; top: 50%; transform: translateY(-50%); box-sizing: border-box; width: 25px; height: 14px; border-radius: 4.5px; text-align: center; color: var(--on); font-size: 11px; font-weight: 700; line-height: 14px; letter-spacing: -.3px; font-variant-numeric: tabular-nums;
+  background: linear-gradient(to right, var(--ink) var(--level, 0%), color-mix(in srgb, var(--ink) var(--rest), var(--on)) var(--level, 0%)); }
+.battery::after { content: ""; position: absolute; left: calc(100% + 1px); top: 5px; width: 1.5px; height: 4px; border-radius: 0 1.5px 1.5px 0; background: color-mix(in srgb, var(--ink) var(--rest), var(--on)); }
+.battery.low { --ink: var(--error-color); --rest: 82%; color: #fff; }
 .who { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; }
 .name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .more { display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.3; text-align: left; }
-.temp { display: block; margin-top: 10px; font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.temp { display: block; font-size: 32px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 .hit .temp { color: var(--error-color); }
 .old .temp { color: var(--secondary-text-color); }
 .rate { display: flex; align-items: center; gap: 4px; color: var(--secondary-text-color); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -292,7 +295,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .foot > span { margin-right: 4px; }
 .foot { flex-wrap: nowrap; justify-content: flex-end; gap: 4px; border-top: 1px solid var(--divider-color); padding-top: 12px; }
 .apply { min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
-@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { font-size: 26px; } .mark { width: 18px; } }
+@container (max-width: 374px) { .foot { flex-wrap: wrap; } .foot > span { flex-basis: 100%; } .probe .dot { width: 18px; height: 18px; } .read { gap: 6px; } .who .name { -webkit-line-clamp: 3; } .temp { font-size: 26px; } .battery { left: -27px; width: 23px; } }
 @container (max-width: 339px) { .battery { display: none; } .temp { margin-left: -24px; } }
 @container (min-width: 700px) { .plot { height: 220px; } }
 @container (min-width: 1000px) { .plot { height: 260px; } }
@@ -524,8 +527,7 @@ class CookManagerCard extends HTMLElement {
         el("div", { className: "alarm" }, ...this._stepper(target, `${p.name} ${label.toLowerCase()} target`, t.bad))];
     };
     t.temp = el("span", { className: "temp" });
-    t.charge = el("span");
-    t.battery = el("button", { className: "battery", hidden: true, onclick: () => this._info(this._settings.probes[p.id].battery) }, el("ha-icon"), t.charge);
+    t.battery = el("span", { className: "battery", hidden: true, onclick: (e) => { e.stopPropagation(); this._info(this._settings.probes[p.id].battery); } });
     t.arrow = icon("arrow-right"); t.rate = el("span");
     t.status = el("span", { className: "rate" }, t.arrow, t.rate);
     t.looks = el("span");
@@ -542,8 +544,8 @@ class CookManagerCard extends HTMLElement {
     const food = p.role === "meat";
     const info = () => this._info(p.temperature);
     t.tile = el("div", { className: "probe" },
-      el("div", { className: "left" }, el("div", { className: "read" }, el("div", { className: "mark" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)), t.battery),
-        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, t.temp))), food ? null : this._smokerPicker(p)),
+      el("div", { className: "left" }, el("div", { className: "read" }, el("button", { ariaLabel: `History of ${p.name}`, onclick: info }, dot(p.color)),
+        el("div", { className: "who" }, el("button", { className: "more", onclick: info }, el("span", { className: "name", textContent: p.name }), t.status, el("span", { className: "line" }, t.battery, t.temp)))), food ? null : this._smokerPicker(p)),
       el("div", {},
         ...alarm(p.high_alarm, p.high_target, p.high_alarm_triggered, "High alarm", food ? this._presetPicker(p.high_target, `${p.name} preset`) : this._zoneButton(p, "high"), t.off),
         ...(!food && p.low_alarm && p.low_target ? alarm(p.low_alarm, p.low_target, p.low_alarm_triggered, "Low alarm", this._zoneButton(p, "low")) : [])),
@@ -694,6 +696,7 @@ class CookManagerCard extends HTMLElement {
         title("Temperature"), el("p", {}, LEVELS_HELP), ...all("alert_meat", "alert_ambient", "alert_almost_done", "almost_degrees", "raise_by", "alert_hot_no_alarm"),
         title("Reminders"), ...all("reminders", "reminder_every", "ambient_reminder_every"),
         title("Connection"), ...all("alert_probe_silent", "alert_gateway", "gateway_after", "alert_mode"),
+        title("Battery"), ...all("alert_battery", "battery_low"),
         title("Cook"), ...all("alert_cook_ended", "alert_cook_resumed"),
         title("Sound"), ...all("critical_volume"),
         title("Warnings on this card"), ...all("warn_phones", "warn_polling")),
@@ -1105,14 +1108,15 @@ class CookManagerCard extends HTMLElement {
       setText(t.temp, none ? "----" : `${whole ? round : shown.toFixed(1)}°`);
       setText(t.brief, none ? "--" : `${round}°`);
       t.tile.classList.toggle("old", !fresh);
-      const charge = num(this._state(this._settings?.probes[p.id]?.battery));
-      t.battery.hidden = charge == null;
-      if (charge != null) {
-        const tens = Math.round(charge / 10) * 10;
-        t.battery.firstChild.setAttribute("icon", `mdi:battery${tens >= 100 ? "" : tens < 10 ? "-outline" : `-${tens}`}`);
-        t.battery.classList.toggle("low", charge <= LOW_BATTERY);
-        setText(t.charge, `${Math.round(charge)}%`);
-        t.battery.title = t.battery.ariaLabel = `Battery of ${p.name}: ${Math.round(charge)}%${fresh ? "" : " when last seen"}`;
+      const { battery, wired } = this._settings?.probes[p.id] ?? {}, charge = num(this._state(battery));
+      t.battery.hidden = !battery;
+      if (battery) {
+        // Like the temperature, the level is only current while the probe, or the gateway it's wired to, reports
+        const known = charge != null && (wired && hub.gateway_connected ? this._on(hub.gateway_connected) : fresh);
+        setText(t.battery, known ? String(Math.round(charge)) : "?");
+        t.battery.style.setProperty("--level", `${known ? charge : 0}%`);
+        t.battery.classList.toggle("low", known && charge <= this._setting("battery_low"));
+        t.battery.title = `${wired ? "Gateway battery" : "Battery"}: ${charge == null ? "unknown" : `${Math.round(charge)}%${known ? "" : " when last seen"}`}`;
       }
       const rate = num(this._state(p.rate_of_rise));
       const perMinute = this._setting("rate_per") === "minute";

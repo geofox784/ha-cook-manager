@@ -30,6 +30,7 @@ _ICONS = {
     Kind.GATEWAY_SILENT: "mdi:router-wireless-off",
     Kind.ALL_SILENT: "mdi:router-wireless-off",
     Kind.MODE_MISMATCH: "mdi:timer-alert-outline",
+    Kind.LOW_BATTERY: "mdi:battery-alert-variant-outline",
     Kind.COOK_ENDED: "mdi:grill-outline",
     Kind.COOK_RESUMED: "mdi:grill",
 }
@@ -42,6 +43,7 @@ _SETTINGS = {
     Kind.GATEWAY_SILENT: "gateway",
     Kind.ALL_SILENT: "gateway",
     Kind.MODE_MISMATCH: "mode",
+    Kind.LOW_BATTERY: "battery",
     Kind.COOK_ENDED: "cook_ended",
     Kind.COOK_RESUMED: "cook_resumed",
 }
@@ -233,6 +235,19 @@ class Notifications:
                     + ("makes that alert come sooner."
                        if MODES[note.mode][1] < probe.silent_after else "avoids false alerts."),
                     [("SETMODE", f"{note.probe_id}_{note.mode}", f"Switch to {looks} mode")],
+                )
+            case Kind.LOW_BATTERY:
+                level = f"{note.value:.0f}%"
+                if note.probe_id:
+                    return (
+                        f"{name} has a low battery",
+                        f"It's at {level}. Its alarms can't sound once it's empty.",
+                        [],
+                    )
+                return (
+                    "The gateway has a low battery",
+                    f"It's at {level}. Plug it in: no alarm can sound once it's empty.",
+                    [],
                 )
             case Kind.COOK_ENDED:
                 assert note.reason

@@ -22,6 +22,8 @@ GATEWAY_LATE = 30.0  # this long before the gateway counts as silent, it is alre
 STEADY = 1.0  # a report after a smaller change was sent on the probe's timer
 STEADY_REPORTS = 3  # this many in a row show which mode a probe is in
 HYSTERESIS = 2.0
+CHARGED = 5.0  # a battery this far above "low" has been charged, so it can be low again
+GATEWAY = "gateway"
 AMBIENT_ZONE = 25.0
 AMBIENT_DELAY = 3 * 60
 OLD_AMBIENT_DELAY = 10 * 60  # the default before 0.1.5
@@ -50,6 +52,7 @@ class Kind(StrEnum):
     GATEWAY_SILENT = "gateway_silent"
     ALL_SILENT = "all_silent"  # every probe at once, with no gateway to say why
     MODE_MISMATCH = "mode_mismatch"
+    LOW_BATTERY = "low_battery"  # of a probe, or of the gateway if there is no probe
     COOK_ENDED = "cook_ended"
     COOK_RESUMED = "cook_resumed"
 
@@ -109,7 +112,7 @@ _ALARM_SAVED = (
 )
 _COOK_SAVED = (
     "active", "started", "awake", "ended", "cook_id", "alarm_used", "alarms_off_since",
-    "gateway_told", "master_target",
+    "gateway_told", "master_target", "low_batteries",
 )
 
 
@@ -258,6 +261,7 @@ class Engine:
         self.alarms_off_since: float | None = None
         self.gateway_told = False
         self.master_target = 203.0
+        self.low_batteries: list[str] = []  # the probes, or the gateway, already told about
 
     # Saving and restoring
 
@@ -434,6 +438,25 @@ class Engine:
             if p.notify:
                 return [Notify(Kind.TOO_HOT, p.id, hottest, p.limit)]
         return []
+
+    def check_battery(self, probe_id: str | None, level: float, now: float) -> list[Notify]:
+        """Say once that the battery of a probe, or else of the gateway, is low.
+
+        Only while it reports: a docked probe is charging, and still shows its old level.
+        """
+        p = self.probes[probe_id] if probe_id else None
+        if not (self.connected(p, now) if p else self.gateway_ok(now)):
+            return []
+        key = probe_id or GATEWAY
+        if key in self.low_batteries:
+            if level < self.settings.battery_low + CHARGED:
+                return []
+            self.low_batteries.remove(key)
+            return [Notify(Kind.HANDLED, probe_id, about=Kind.LOW_BATTERY)]
+        if level > self.settings.battery_low or (p and not (p.in_use and p.notify)):
+            return []
+        self.low_batteries.append(key)
+        return [Notify(Kind.LOW_BATTERY, probe_id, level)]
 
     def gateway_seen(self, at: float) -> None:
         """Record when the gateway last reported."""
