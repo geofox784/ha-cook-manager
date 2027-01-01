@@ -30,6 +30,7 @@ _ICONS = {
     Kind.GATEWAY_SILENT: "mdi:router-wireless-off",
     Kind.ALL_SILENT: "mdi:router-wireless-off",
     Kind.MODE_MISMATCH: "mdi:timer-alert-outline",
+    Kind.LOW_BATTERY: "mdi:battery-alert-variant-outline",
     Kind.COOK_ENDED: "mdi:grill-outline",
     Kind.COOK_RESUMED: "mdi:grill",
 }
@@ -42,6 +43,7 @@ _SETTINGS = {
     Kind.GATEWAY_SILENT: "gateway",
     Kind.ALL_SILENT: "gateway",
     Kind.MODE_MISMATCH: "mode",
+    Kind.LOW_BATTERY: "battery",
     Kind.COOK_ENDED: "cook_ended",
     Kind.COOK_RESUMED: "cook_resumed",
 }
@@ -54,7 +56,6 @@ MODE_NAMES = {Mode.RFX_1: "1°", Mode.RFX_1_5: "1.5°", Mode.RFX_3: "3°"}
 _REASONS = {
     EndReason.COLD: "All probes have cooled down.",
     EndReason.PUT_AWAY: "The probes have stopped reporting.",
-    EndReason.ALARMS_OFF: "All alarms were disarmed.",
     EndReason.BY_HAND: "You ended it from an alert.",
 }
 
@@ -235,11 +236,30 @@ class Notifications:
                        if MODES[note.mode][1] < probe.silent_after else "avoids false alerts."),
                     [("SETMODE", f"{note.probe_id}_{note.mode}", f"Switch to {looks} mode")],
                 )
+            case Kind.LOW_BATTERY:
+                level = f"{note.value:.0f}%"
+                if note.probe_id:
+                    return (
+                        f"{name} has a low battery",
+                        f"It's at {level}. Its alarms can't sound once it's empty.",
+                        [],
+                    )
+                return (
+                    "The gateway has a low battery",
+                    f"It's at {level}. Plug it in: no alarm can sound once it's empty.",
+                    [],
+                )
             case Kind.COOK_ENDED:
                 assert note.reason
-                reason = _REASONS.get(note.reason) or (
-                    f"Nothing has been heard for {_ago(engine.settings.outage_end)}."
-                )
+                if note.reason is EndReason.ALARMS_OFF:
+                    reason = "All alarms were disarmed."
+                    if wait := engine.settings.no_alarm_end / 60:
+                        minutes = "minute" if wait == 1 else "minutes"
+                        reason = f"All alarms have been disarmed for {wait:g} {minutes}."
+                else:
+                    reason = _REASONS.get(note.reason) or (
+                        f"Nothing has been heard for {_ago(engine.settings.outage_end)}."
+                    )
                 return (
                     "Cook ended",
                     f"{reason} " + (

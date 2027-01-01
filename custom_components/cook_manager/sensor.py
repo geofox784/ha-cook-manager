@@ -10,9 +10,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_COLOR, CONF_ROLE, CONF_TEMPERATURE
+from .const import CONF_COLOR, CONF_ROLE, CONF_TEMPERATURE, CONF_TEST
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry
+from .test_probes import TestBattery, TestReading
 
 
 async def async_setup_entry(
@@ -21,10 +22,16 @@ async def async_setup_entry(
     """Add the entities."""
     manager = entry.runtime_data
     async_add_entities([CookStarted(manager, "cook_started")])
-    for probe_id in manager.subentries:
-        async_add_entities(
-            [RateOfRise(manager, probe_id, "rate_of_rise")], config_subentry_id=probe_id
-        )
+    for probe_id, sub in manager.subentries.items():
+        sensors: list[SensorEntity] = [
+            RateOfRise(manager, probe_id, "rate_of_rise"),
+            RateOfRisePerMinute(manager, probe_id, "rate_of_rise_minute"),
+        ]
+        if sub.data.get(CONF_TEST):
+            reading = TestReading(manager, probe_id, "test_reading")
+            reading.entity_id = sub.data[CONF_TEMPERATURE]
+            sensors += [reading, TestBattery(manager, probe_id, "test_battery")]
+        async_add_entities(sensors, config_subentry_id=probe_id)
 
 
 class CookStarted(CookEntity, SensorEntity):
@@ -44,6 +51,9 @@ class RateOfRise(ProbeEntity, SensorEntity):
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 0
+    _per = "h"
+    _hours = 1.0  # in that unit of time
+    _digits = 1
 
     @property
     def _celsius(self) -> bool:
@@ -52,16 +62,32 @@ class RateOfRise(ProbeEntity, SensorEntity):
     @property
     def native_unit_of_measurement(self) -> str:
         """Return the unit. A rate isn't a temperature, so HA can't convert it."""
-        return "°C/h" if self._celsius else "°F/h"
+        return f"{'°C' if self._celsius else '°F'}/{self._per}"
 
     @property
     def native_value(self) -> float | None:
         """Return the rate."""
         rate = self.engine.rate(self.probe, self.manager.now())
-        return None if rate is None else round(rate / 1.8 if self._celsius else rate, 1)
+        if rate is None:
+            return None
+        return round(rate * self._hours / (1.8 if self._celsius else 1), self._digits)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Tell the dashboard card which temperature this belongs to."""
         data = self.manager.subentries[self.probe_id].data
         return {k: data[k] for k in (CONF_TEMPERATURE, CONF_ROLE, CONF_COLOR)}
+
+
+class RateOfRisePerMinute(RateOfRise):
+    """The same, per minute."""
+
+    _attr_suggested_display_precision = 1
+    _per = "min"
+    _hours = 1 / 60
+    _digits = 2
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Leave these to the other one."""
+        return {}

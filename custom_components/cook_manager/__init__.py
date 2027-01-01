@@ -62,6 +62,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             UnitOfTemperature.FAHRENHEIT,
         )
         armed = True if call.data[ATTR_ENABLE] else None
+        probes = [manager.engine.probes[i] for i in probe_ids]
+        if any(manager.engine.crosses(p, p.high, armed, target) for p in probes):
+            raise ServiceValidationError("The high alarm has to be above the low alarm")
         for probe_id in probe_ids:
             manager.apply(manager.engine.set_high(probe_id, manager.now(), armed, target))
 

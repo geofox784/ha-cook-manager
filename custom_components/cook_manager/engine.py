@@ -22,6 +22,8 @@ GATEWAY_LATE = 30.0  # this long before the gateway counts as silent, it is alre
 STEADY = 1.0  # a report after a smaller change was sent on the probe's timer
 STEADY_REPORTS = 3  # this many in a row show which mode a probe is in
 HYSTERESIS = 2.0
+CHARGED = 5.0  # a battery this far above "low" has been charged, so it can be low again
+GATEWAY = "gateway"
 AMBIENT_ZONE = 25.0
 AMBIENT_DELAY = 3 * 60
 OLD_AMBIENT_DELAY = 10 * 60  # the default before 0.1.5
@@ -50,6 +52,7 @@ class Kind(StrEnum):
     GATEWAY_SILENT = "gateway_silent"
     ALL_SILENT = "all_silent"  # every probe at once, with no gateway to say why
     MODE_MISMATCH = "mode_mismatch"
+    LOW_BATTERY = "low_battery"  # of a probe, or of the gateway if there is no probe
     COOK_ENDED = "cook_ended"
     COOK_RESUMED = "cook_resumed"
 
@@ -109,7 +112,7 @@ _ALARM_SAVED = (
 )
 _COOK_SAVED = (
     "active", "started", "awake", "ended", "cook_id", "alarm_used", "alarms_off_since",
-    "gateway_told", "master_target",
+    "gateway_told", "master_target", "low_batteries",
 )
 
 
@@ -258,6 +261,7 @@ class Engine:
         self.alarms_off_since: float | None = None
         self.gateway_told = False
         self.master_target = 203.0
+        self.low_batteries: list[str] = []  # the probes, or the gateway, already told about
 
     # Saving and restoring
 
@@ -435,6 +439,25 @@ class Engine:
                 return [Notify(Kind.TOO_HOT, p.id, hottest, p.limit)]
         return []
 
+    def check_battery(self, probe_id: str | None, level: float, now: float) -> list[Notify]:
+        """Say once that the battery of a probe, or else of the gateway, is low.
+
+        Only while it reports: a docked probe is charging, and still shows its old level.
+        """
+        p = self.probes[probe_id] if probe_id else None
+        if not (self.connected(p, now) if p else self.gateway_ok(now)):
+            return []
+        key = probe_id or GATEWAY
+        if key in self.low_batteries:
+            if level < self.settings.battery_low + CHARGED:
+                return []
+            self.low_batteries.remove(key)
+            return [Notify(Kind.HANDLED, probe_id, about=Kind.LOW_BATTERY)]
+        if level > self.settings.battery_low or (p and not (p.in_use and p.notify)):
+            return []
+        self.low_batteries.append(key)
+        return [Notify(Kind.LOW_BATTERY, probe_id, level)]
+
     def gateway_seen(self, at: float) -> None:
         """Record when the gateway last reported."""
         if self.gateway_last is None or at > self.gateway_last:
@@ -470,7 +493,9 @@ class Engine:
         p.episode += 1
         if p.role is Role.MEAT and not p.high.armed:
             return [Notify(Kind.HOT_NO_ALARM, p.id, p.value)] if p.notify else []
-        return self._auto_start(now)
+        settings = self.settings
+        starts = settings.start_meat_hot if p.role is Role.MEAT else settings.start_ambient_hot
+        return self._auto_start(now) if starts else []
 
     def zone(self, alarm: Alarm) -> float:
         """Return how far before an alarm's target its warning zone starts, if it has one."""
@@ -620,10 +645,11 @@ class Engine:
         heard = [self.awake, self.since, *(p.seen for p in used if p.seen is not None)]
         if self.gateway_last is not None:
             heard.append(self.gateway_last)
-        if now - max(heard) >= settings.outage_end:
+        # With a gateway this is about the gateway, but a probe that still reports keeps the cook
+        if settings.end_outage and now - max(heard) >= settings.outage_end:
             return EndReason.OUTAGE
 
-        if self.alarm_used and not self._any_alarm():
+        if settings.end_no_alarm and self.alarm_used and not self._any_alarm():
             if self.alarms_off_since is None:
                 self.alarms_off_since = now
             elif now - self.alarms_off_since >= settings.no_alarm_end:
@@ -640,10 +666,13 @@ class Engine:
             return None  # an outage proves nothing, and cold meat hasn't cooked yet
         put_away = False
         for p in deciding:
-            if self._silent_for(p, now) >= settings.silent_end and self.silent(p, now):
+            if (
+                settings.end_silent and self.silent(p, now)
+                and self._silent_for(p, now) >= settings.silent_end
+            ):
                 put_away = True
             elif not (
-                p.fresh(now) and p.cold_since is not None
+                settings.end_cold and p.fresh(now) and p.cold_since is not None
                 and now - p.cold_since >= settings.cold_for
             ):
                 return None
@@ -758,8 +787,12 @@ class Engine:
         self, probe_id: str, now: float,
         armed: bool | None = None, target: float | None = None,
     ) -> list[Notify]:
-        """Change a high alarm. Arming one starts a cook."""
+        """Change a high alarm. Arming one starts a cook.
+
+        Raises ValueError if that would put it at or below an armed low alarm.
+        """
         p = self.probes[probe_id]
+        self._refuse_crossed(p, p.high, armed, target)
         return self._change(p, p.high, now, armed, target) + self._armed(p, armed, now)
 
     def set_low(
@@ -768,16 +801,40 @@ class Engine:
     ) -> list[Notify]:
         """Change an ambient probe's low alarm. Arming it starts a cook too.
 
-        It waits until the probe has been above its warning zone.
+        It waits until the probe has been above its warning zone. Raises ValueError if it would
+        be at or above an armed high alarm.
         """
         p = self.probes[probe_id]
+        self._refuse_crossed(p, p.low, armed, target)
         return self._change(p, p.low, now, armed, target) + self._armed(p, armed, now)
+
+    @staticmethod
+    def crosses(
+        p: Probe, alarm: Alarm, armed: bool | None = None, target: float | None = None
+    ) -> bool:
+        """Return whether a change would leave an armed high alarm at or below the low one.
+
+        One of them would then always be triggered. A disarmed alarm isn't in the way.
+        """
+        if p.role is not Role.AMBIENT or not (alarm.armed if armed is None else armed):
+            return False
+        target = alarm.target if target is None else target
+        other = p.low if alarm is p.high else p.high
+        return other.armed and (
+            target <= other.target if alarm is p.high else target >= other.target
+        )
+
+    def _refuse_crossed(
+        self, p: Probe, alarm: Alarm, armed: bool | None, target: float | None
+    ) -> None:
+        if self.crosses(p, alarm, armed, target):
+            raise ValueError("crossed")
 
     def _armed(self, p: Probe, armed: bool | None, now: float) -> list[Notify]:
         if not armed or not p.in_use:
             return []
         self.alarm_used = True
-        return self._auto_start(now)
+        return self._auto_start(now) if self.settings.start_armed else []
 
     def _change(
         self, p: Probe, alarm: Alarm, now: float,

@@ -175,6 +175,10 @@ class ProbeSwitch(ProbeEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn it on."""
+        if self.entity_description.key == "high_alarm":
+            self.refuse_crossed(self.probe.high)
+        elif self.entity_description.key == "low_alarm":
+            self.refuse_crossed(self.probe.low)
         self._set(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:

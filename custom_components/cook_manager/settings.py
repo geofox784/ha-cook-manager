@@ -23,7 +23,7 @@ class Level(StrEnum):
 
 
 class Per(StrEnum):
-    """How the card shows the rate of rise."""
+    """How the card shows the rate of rise. There is a sensor for each."""
 
     HOUR = "hour"
     MINUTE = "minute"
@@ -114,6 +114,8 @@ class Settings:
     alert_cook_ended: Level = _alert()
     alert_cook_resumed: Level = _alert()
     alert_mode: Level = _alert()
+    alert_battery: Level = _alert()
+    battery_low: float = _setting(20.0, What.PERCENT, 5, 90)
     critical_volume: float = _setting(100.0, What.PERCENT, 10, 100, 5)
 
     almost_degrees: float = _setting(10.0, What.DIFFERENCE, 1, 100)
@@ -122,16 +124,25 @@ class Settings:
     reminders: bool = _setting(True, What.SWITCH)
     reminder_every: float = _setting(300.0, What.TIME, 1, 120)
     ambient_reminder_every: float = _setting(300.0, What.TIME, 1, 120)
+    warn_phones: bool = _setting(True, What.SWITCH)  # on the card, when nobody gets alerts
+    warn_polling: bool = _setting(True, What.SWITCH)  # on the card
     gateway_after: float | None = _setting(None, What.TIME, 1, 120, empty=True)
 
     auto_start: bool = _setting(True, What.SWITCH)
+    start_armed: bool = _setting(True, What.SWITCH)
+    start_meat_hot: bool = _setting(True, What.SWITCH)
     meat_hot: float = _setting(100.0, What.TEMPERATURE, 50, 300)
+    start_ambient_hot: bool = _setting(True, What.SWITCH)
     ambient_hot: float = _setting(120.0, What.TEMPERATURE, 50, 500)
     auto_end: bool = _setting(True, What.SWITCH)
+    end_cold: bool = _setting(True, What.SWITCH)
     cold: float = _setting(80.0, What.TEMPERATURE, 32, 250)
     cold_for: float = _setting(300.0, What.TIME, 1, 240)
+    end_silent: bool = _setting(True, What.SWITCH)
     silent_end: float = _setting(1800.0, What.TIME, 5, 720)
+    end_outage: bool = _setting(True, What.SWITCH)
     outage_end: float = _setting(7200.0, What.TIME, 30, 2880)
+    end_no_alarm: bool = _setting(True, What.SWITCH)
     no_alarm_end: float = _setting(60.0, What.TIME, 0, 240)
 
     rate_window: float = _setting(600.0, What.TIME, 3, 60)
@@ -139,6 +150,7 @@ class Settings:
     rate_per: Per = _setting(Per.MINUTE, What.CHOICE, choices=Per)
     fine_steps: bool = _setting(False, What.SWITCH)
     whole_degrees: bool = _setting(False, What.SWITCH)
+    show_battery: bool = _setting(False, What.SWITCH)
     layout: Layout = _setting(Layout.BESIDE, What.CHOICE, choices=Layout)
     max_target: float = _setting(600.0, What.TEMPERATURE, 200, 1200)
     meat_chart_range: Range = _range()
@@ -202,7 +214,7 @@ PRESETS: dict[str, tuple[tuple[str, float], ...]] = {
 # Smoker temperatures in °F. 225 to 250 for beef and pork and 275 to 350 for poultry are from
 # https://www.smokedbbqsource.com/smoking-times-temperatures
 SMOKER_PRESETS: dict[str, tuple[tuple[str, float], ...]] = {
-    "Smoker": (
+    "Ambient": (
         ("Low and slow", 225), ("Brisket, ribs or pulled pork", 250), ("Hot and fast", 275),
         ("Chicken or turkey", 325),
     ),

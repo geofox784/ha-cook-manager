@@ -48,8 +48,17 @@ and those that apply to both charts: clock time or time since the start of the c
 lines. It can also hide any of the chart's probes. That changes only the chart, not the alarms, and a
 hidden probe is shown again once you remove it and add it back.
 
+With only one chart, it is twice as tall on a wide screen. Point at a chart to see the readings at
+that time. Times when a probe wasn't reporting are left empty.
+
 There is no limit on the number of probes, of either kind. There are eight colors, so from the ninth
 probe on, some start with the same one.
+
+When the battery of a probe's device is low, 20% by default, you get an alert, once until it's charged,
+and its level appears in red to the left of the temperature. *Alerts* in the settings changes the
+percentage. *Always show battery level*, behind the probes' gear, also shows it when it isn't low, with
+a ? while the probe isn't reporting. This needs a battery sensor in Home Assistant. A probe that is
+wired to a gateway shows the gateway's battery.
 
 The cog above the probes has everything about them: names, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
@@ -60,6 +69,10 @@ Each probe's arrow points sideways while the temperature is level, and turns fur
 the faster it changes. You can hide it. A food probe says *Almost done!* from 10° before its
 target. A triggered alarm turns its probe red. A probe that stopped reporting shows ---- instead
 of a number, with when it was last seen. The card follows Home Assistant's light or dark theme.
+
+The button beside the gear at the top puts the charts above or beside the probes on a wide screen.
+Lines under it warn you when nobody gets alerts, or when ThermoWorks isn't polled every 30 seconds.
+Close one with its ×, and turn it back on under *Alerts* in the settings.
 
 The gear at the top has the settings for the layout, alerts and cooks, and adds phones. Every
 setting has an ⓘ that explains it. They are saved in the integration, so they apply on all devices
@@ -75,7 +88,7 @@ These are the defaults. The gear can change the temperatures and times.
 | **A cook starts** | when you arm an alarm or press *Start cook*; when a food probe with an armed alarm passes 100 °F; or when an ambient probe passes 120 °F. You get no notification |
 | **Its start time** | can be moved earlier or later, on the card or with the *Cook started time* entity. During a cook the chart begins there, unless you pick another time range |
 | **It asks first** | when a food probe with no armed alarm passes 100 °F, whether or not a cook is running. Its *Set high alarm* button lets you type the temperature in the alert |
-| **A cook ends** | when every food probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after 2 hours of hearing nothing. Automatic starts and ends can each be turned off |
+| **A cook ends** | when every food probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after the gateway has been silent for 2 hours and no probe reports either. Each way of starting and ending can be turned off |
 | **It never ends** | because food is still cold, or during an outage of less than 2 hours |
 | **Ending a cook** | disarms every alarm and keeps the targets. If it ends by itself, or you end it from one alert while other alarms are armed, you get a notification with *Undo* |
 | **Undo** | brings back the cook, its start time and its alarms. It's also on the card, for 12 hours or until the next cook |
@@ -86,9 +99,9 @@ These are the defaults. The gear can change the temperatures and times.
 | **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and smoker alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a food probe's target |
 | **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off behind the probes' cog. Its reminders stop when the temperature is back out of the zone |
-| **Low alarms** | are only for ambient probes, and wait until the probe has been above the warning zone |
+| **Low alarms** | are only for ambient probes, and wait until the probe has been above the warning zone. An armed low alarm has to be below an armed high one |
 | **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
-| **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data |
+| **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data. There is a sensor for the rate per hour and one per minute |
 
 ### Alerts
 
@@ -180,6 +193,12 @@ data:
   device_id: [<probe>, <probe>]
   temperature: 203
 ```
+
+### Test probes
+
+*Test probes* in the settings adds five made-up probes, to see how the card works with more of them.
+They don't alert phones unless you turn that on. Turning them off removes them. They will go before
+the first real release.
 
 ## Problems
 

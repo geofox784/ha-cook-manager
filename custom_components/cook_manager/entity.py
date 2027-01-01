@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from .const import DOMAIN
-from .engine import Engine, Probe
+from .engine import Alarm, Engine, Probe
 from .manager import Manager
 
 
@@ -54,3 +55,15 @@ class ProbeEntity(CookEntity):
     def probe(self) -> Probe:
         """Return the probe."""
         return self.engine.probes[self.probe_id]
+
+    def refuse_crossed(self, alarm: Alarm, target: float | None = None) -> None:
+        """Explain why an alarm can't be armed on the wrong side of the other one."""
+        if not self.engine.crosses(self.probe, alarm, True, target):
+            return
+        high = alarm is self.probe.high
+        other = self.probe.low if high else self.probe.high
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="high_below_low" if high else "low_above_high",
+            translation_placeholders={"other": self.manager.format_temperature(other.target)},
+        )

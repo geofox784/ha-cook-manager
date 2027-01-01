@@ -158,6 +158,7 @@ class HighTarget(ProbeEntity, _Target):
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the target and arm the alarm."""
+        self.refuse_crossed(self.probe.high, value)
         now = self.manager.now()
         self.manager.apply(self.engine.set_high(self.probe_id, now, True, value))
 
@@ -172,6 +173,7 @@ class LowTarget(ProbeEntity, _Target):
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the target and arm the alarm."""
+        self.refuse_crossed(self.probe.low, value)
         now = self.manager.now()
         self.manager.apply(self.engine.set_low(self.probe_id, now, True, value))
 

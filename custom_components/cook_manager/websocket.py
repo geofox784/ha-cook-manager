@@ -17,10 +17,12 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 
+from . import test_probes
 from .const import (
     COLORS,
     CONF_COLOR,
     CONF_FIRST_NAME,
+    CONF_LIMIT,
     CONF_LIMIT_ALERT,
     CONF_NOTIFY,
     CONF_ROLE,
@@ -29,13 +31,13 @@ from .const import (
 )
 from .engine import Role
 from .manager import Manager, phone_services, running_manager
-from .settings import Level
+from .settings import Level, What, from_shown
 
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands."""
-    for command in (subscribe, change, change_probe, add_phone):
+    for command in (subscribe, change, change_probe, add_phone, use_test_probes):
         websocket_api.async_register_command(hass, command)
 
 
@@ -68,7 +70,7 @@ def subscribe(
         manager = running_manager(hass)
         settings = manager.describe_settings() if manager else None
         if settings and not connection.user.is_admin:
-            del settings["more_phones"]  # only administrators may add one
+            del settings["more_phones"], settings["test_probes"]  # only for administrators
         connection.send_message(websocket_api.event_message(msg["id"], settings))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, send)
@@ -100,6 +102,9 @@ def change(
     vol.Required("device_id"): cv.string,
     vol.Optional(CONF_ROLE): vol.Coerce(Role),
     vol.Optional(CONF_COLOR): vol.In(COLORS),
+    vol.Optional(CONF_LIMIT): vol.Any(
+        None, vol.All(vol.Coerce(float), vol.Range(min=0, max=2000))
+    ),
     vol.Optional(CONF_LIMIT_ALERT): vol.Coerce(Level),
     vol.Optional(CONF_NAME): vol.All(cv.string, vol.Length(max=50)),
     vol.Optional("charted"): bool,
@@ -108,7 +113,7 @@ def change(
 def change_probe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Change a probe's own settings. Its role and color take a reload."""
+    """Change a probe's own settings. Its role, color and limit take a reload."""
     if (manager := _allowed(hass, connection, msg)) is None:
         return
     device = dr.async_get(hass).async_get(msg["device_id"])
@@ -124,9 +129,14 @@ def change_probe(
         manager.apply()
         async_dispatcher_send(hass, SIGNAL_SETTINGS)
     sub = manager.entry.subentries[probe_id]
-    changes = {
+    changes: dict[str, Any] = {
         key: str(msg[key]) for key in (CONF_ROLE, CONF_COLOR, CONF_LIMIT_ALERT) if key in msg
     }
+    if CONF_LIMIT in msg:
+        limit = msg[CONF_LIMIT]
+        changes[CONF_LIMIT] = None if limit is None else round(
+            from_shown(What.TEMPERATURE, limit, manager.celsius), 1
+        )
     title = sub.title
     if CONF_NAME in msg:  # an empty one brings back the first name
         first = manager.first_name(probe_id)
@@ -158,4 +168,20 @@ def add_phone(
     hass.config_entries.async_update_entry(
         manager.entry, options={**manager.entry.options, CONF_NOTIFY: phones}
     )
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "cook_manager/test_probes",
+    vol.Required("on"): bool,
+})
+@websocket_api.require_admin
+@callback
+def use_test_probes(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Add made-up probes, or remove them."""
+    if (manager := _allowed(hass, connection, msg)) is None:
+        return
+    (test_probes.add if msg["on"] else test_probes.remove)(hass, manager.entry)
     connection.send_result(msg["id"])

@@ -808,6 +808,38 @@ def test_start_and_end_follow_the_settings():
     assert s.run(9, red=150).e.active and not s.run(2, red=150).e.active
 
 
+def test_each_automatic_start_can_be_turned_off():
+    probes = lambda: (Probe("red"), Probe("pit", Role.AMBIENT))  # noqa: E731
+    s = set_(Sim(*probes()), start_armed=False).alarm().run(1, red=90)
+    assert not s.e.active
+    assert s.run(1, red=101).e.active
+    s = set_(Sim(*probes()), start_armed=False, start_meat_hot=False).alarm().run(5, red=150)
+    assert not s.e.active
+    assert s.run(1, pit=200).e.active
+    s = set_(Sim(*probes()), start_ambient_hot=False).run(5, pit=200)
+    assert not s.e.active
+    assert s.alarm().e.active
+
+
+def test_each_automatic_end_can_be_turned_off():
+    def cook(**changes):
+        return set_(Sim(), **changes).alarm().run(5, red=150)
+
+    assert cook(end_cold=False).run(60, red=70).e.active
+    assert not cook(end_silent=False).run(60, red=70).e.active
+    assert cook(end_silent=False).run(300).e.active
+    s = cook(end_no_alarm=False)
+    s.take(s.e.set_high("red", s.t, False))
+    assert s.run(10, red=150).e.active
+    s = cook(end_outage=False)
+    s.gateway_up = False
+    assert s.run(300).e.active
+    s = cook()
+    s.gateway_up = False
+    assert s.run(150, red=150).e.active  # a probe still reports
+    assert not s.run(121).e.active
+
+
 def test_smoker_reminders_have_their_own_time():
     s = Sim(Probe("red"), Probe("pit", Role.AMBIENT), extras=True)
     set_(s, ambient_reminder_every=2, reminder_every=10)
@@ -838,3 +870,35 @@ def test_rate_follows_its_window_at_once():
     s.run(30, red=110)
     assert s.e.rate(p, s.t) == pytest.approx(0)
     assert s.e.rate(set_(s, rate_window=60).e.probes["red"], s.t) > 1
+
+
+def test_low_battery_is_told_once_until_charged():
+    s = Sim().run(1, red=70)
+    check = lambda level: s.take(s.e.check_battery("red", level, s.t))  # noqa: E731
+    check(21)
+    assert s.kinds() == []
+    for level in (20, 19, 21, 20):
+        check(level)
+    assert s.kinds() == [Kind.LOW_BATTERY]
+    data = s.e.dump()
+    s.e.low_batteries = []
+    s.e.load(data)
+    check(18)  # a restart doesn't repeat it
+    assert s.kinds() == [Kind.LOW_BATTERY]
+    check(90)
+    set_(s, battery_low=50)
+    check(45)
+    assert s.kinds() == [Kind.LOW_BATTERY, Kind.HANDLED, Kind.LOW_BATTERY]
+
+
+def test_low_battery_of_a_silent_or_muted_probe_is_not_told():
+    s = Sim().run(1, red=150).run(10)
+    assert s.e.check_battery("red", 5, s.t) == []  # docked, so it's an old level
+    s.run(1, red=150)
+    s.e.probes["red"].notify = False
+    assert s.e.check_battery("red", 5, s.t) == []
+    assert [n.probe_id for n in s.e.check_battery(None, 5, s.t)] == [None]
+    s.gateway_up = False
+    s.run(10)
+    s.e.low_batteries = []
+    assert s.e.check_battery(None, 5, s.t) == []

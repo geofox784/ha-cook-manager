@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, UnitOfTemperature
 from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
@@ -36,6 +37,7 @@ from .const import (
     CONF_POLLING,
     CONF_ROLE,
     CONF_TEMPERATURE,
+    CONF_TEST,
     DOMAIN,
     ISSUE_POLLING,
     POLL_SECONDS,
@@ -46,7 +48,7 @@ from .const import (
 from .engine import Engine, Mode, Notify, Probe, Role
 from .notifications import ACTION_EVENT, Notifications
 from .reading_log import ReadingLog
-from .settings import Level
+from .settings import Level, What
 
 TICK = timedelta(seconds=5)
 MIN_STALE = 180.0
@@ -131,6 +133,8 @@ class Manager:
             probe = self.engine.probes[probe_id] = Probe(probe_id, role)
             if role is Role.AMBIENT:
                 probe.high.target, probe.low.target = 300.0, 175.0
+            if sub.data.get(CONF_TEST):  # stays off phones, and doesn't start a cook by itself
+                probe.notify = probe.start_ready = False
             entity_id = sub.data[CONF_TEMPERATURE]
             # Probes added before 0.1.3 have no choice saved, so they get the rated limit
             # An RFX MEAT ships in 3° mode. What it's really set to can't be read
@@ -285,6 +289,7 @@ class Manager:
             i: registry.async_get_device_by_identifier((DOMAIN, i), self.entry.entry_id)
             for i in self.engine.probes
         }
+        gateway = self._battery(self.entry.options.get(CONF_GATEWAY, ""))
         chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
@@ -301,12 +306,23 @@ class Manager:
                     "color": self.subentries[i].data[CONF_COLOR],
                     "first_name": self.first_name(i),
                     "charted": self.engine.probes[i].charted,
-                    "limit_alert": (
-                        None if self.engine.probes[i].limit is None else self.limit_level(i)
+                    "battery": (
+                        battery := self._battery(self.subentries[i].data[CONF_TEMPERATURE])
                     ),
+                    "wired": battery is not None and battery == gateway,  # to the gateway
+                    "limit": setting_rules.to_shown(
+                        What.TEMPERATURE, self.engine.probes[i].limit, self.celsius
+                    ),
+                    "limit_alert": self.limit_level(i),
                 }
                 for i, d in devices.items() if d
             },
+            "polling": None if self._interval in (None, POLL_SECONDS) else {
+                "entity_id": self.entry.options.get(CONF_POLLING),
+                "current": self._interval,
+                "expected": POLL_SECONDS,
+            },
+            "test_probes": any(s.data.get(CONF_TEST) for s in self.subentries.values()),
             "more_phones": [
                 {"service": service, "name": phone_name(self.hass, service)}
                 for service in phone_services(self.hass) if service not in chosen
@@ -380,7 +396,9 @@ class Manager:
             self.engine.gateway_seen(min(seen, self.now()))
         interval = _number(self.hass.states.get(options.get(CONF_POLLING, "")))
         if interval is not None:
-            self._interval = interval
+            if interval != self._interval:  # the card warns about a wrong one
+                self._interval = interval
+                async_dispatcher_send(self.hass, SIGNAL_SETTINGS)
             self.engine.slow_poll = max(0.0, interval - POLL_SECONDS)
             self._check_interval(interval)
 
@@ -436,10 +454,36 @@ class Manager:
             notes += self.engine.observe(probe_id, main[2], temperatures)
         return notes
 
+    def _check_batteries(self) -> list[Notify]:
+        """Check every battery once. A probe that is wired to the gateway has no own one."""
+        batteries: dict[str | None, str | None] = {
+            self._battery(self.entry.options.get(CONF_GATEWAY, "")): None
+        }
+        for probe_id, sub in self.subentries.items():
+            batteries.setdefault(self._battery(sub.data[CONF_TEMPERATURE]), probe_id)
+        notes: list[Notify] = []
+        for battery, probe_id in batteries.items():
+            level = _number(self.hass.states.get(battery)) if battery else None
+            if level is not None:
+                notes += self.engine.check_battery(probe_id, level, self.now())
+        return notes
+
     def _transmit_interval(self, entity_id: str) -> float:
         """Return how often the device behind an entity reports, or 0 if unknown."""
         other = self._sibling(entity_id, "-transmit-interval")
         return (_number(self.hass.states.get(other)) or 0) if other else 0
+
+    def _battery(self, entity_id: str) -> str | None:
+        """Return the battery level sensor of the device behind an entity, of any brand."""
+        registry = er.async_get(self.hass)
+        entity = registry.async_get(entity_id)
+        if entity is None or entity.device_id is None:
+            return None
+        return next((
+            other.entity_id for other in er.async_entries_for_device(registry, entity.device_id)
+            if other.domain == "sensor"
+            and SensorDeviceClass.BATTERY in (other.device_class, other.original_device_class)
+        ), None)
 
     def _sibling(self, entity_id: str, suffix: str) -> str | None:
         """Return another ThermoWorks entity of the same device, by the end of its unique id."""
@@ -455,13 +499,15 @@ class Manager:
     @callback
     def _on_tick(self, _now: datetime) -> None:
         self._read_others()
-        notes = self._observe() + self.engine.tick(self.now())
+        notes = self._observe() + self._check_batteries() + self.engine.tick(self.now())
         self.apply(notes, save_in=1 if notes else 300)
 
     @callback
     def _check_missing(self, _event: Event | None = None) -> None:
         """Report sources that no longer exist, rather than guessing a replacement."""
-        used = {**self._by_entity}
+        used = {
+            e: i for e, i in self._by_entity.items() if not self.subentries[i].data.get(CONF_TEST)
+        }  # a test probe's own sensor is only added after this
         for key in (CONF_GATEWAY, CONF_POLLING):
             if key in self.entry.options:
                 used[self.entry.options[key]] = key
