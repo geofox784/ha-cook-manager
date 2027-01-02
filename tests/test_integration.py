@@ -1009,7 +1009,7 @@ async def test_settings_can_be_changed_from_their_entities(kitchen, card):
     k = kitchen
     await k.do("select_option", "select.cook_manager_alert_gateway_lost", option="critical")
     await k.do("set_value", "number.cook_manager_cook_end_cooled_below", value=70)
-    after = "number.cook_manager_alert_gateway_lost_after"
+    after = "number.cook_manager_alert_gateway_after"
     assert float(k.state(after)) == 0
     await k.do("set_value", after, value=12)
     assert (await card.ask("settings/change", changes={"whole_degrees": True}))["success"]

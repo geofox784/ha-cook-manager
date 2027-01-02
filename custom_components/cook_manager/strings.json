@@ -257,13 +257,13 @@
         "name": "Alert: raise button adds"
       },
       "gateway_after": {
-        "name": "Alert: gateway lost after"
+        "name": "Alert: gateway after"
       },
       "meat_hot": {
-        "name": "Cook start: food above"
+        "name": "Cook start: food"
       },
       "ambient_hot": {
-        "name": "Cook start: ambient above"
+        "name": "Cook start: ambient"
       },
       "cold": {
         "name": "Cook end: cooled below"
@@ -275,10 +275,10 @@
         "name": "Cook end: silent for"
       },
       "outage_end": {
-        "name": "Cook end: gateway lost for"
+        "name": "Cook end: gateway"
       },
       "no_alarm_end": {
-        "name": "Cook end: disarmed for"
+        "name": "Cook end: no alarms"
       },
       "rate_window": {
         "name": "Rate of rise average"
@@ -380,37 +380,37 @@
         "name": "Ambient warning zones"
       },
       "warn_phones": {
-        "name": "Card: warn when nobody gets alerts"
+        "name": "Card: no alerts warning"
       },
       "warn_polling": {
-        "name": "Card: warn about the polling interval"
+        "name": "Card: polling warning"
       },
       "auto_start": {
         "name": "Cook start: automatic"
       },
       "start_armed": {
-        "name": "Cook start: when an alarm is armed"
+        "name": "Cook start: alarm armed"
       },
       "start_meat_hot": {
-        "name": "Cook start: when food gets hot"
+        "name": "Cook start: food gets hot"
       },
       "start_ambient_hot": {
-        "name": "Cook start: when the ambient temp gets hot"
+        "name": "Cook start: ambient gets hot"
       },
       "auto_end": {
         "name": "Cook end: automatic"
       },
       "end_cold": {
-        "name": "Cook end: when the probes cool down"
+        "name": "Cook end: probes cool down"
       },
       "end_silent": {
-        "name": "Cook end: when the probes go silent"
+        "name": "Cook end: probes silent"
       },
       "end_outage": {
-        "name": "Cook end: when the gateway goes silent"
+        "name": "Cook end: gateway silent"
       },
       "end_no_alarm": {
-        "name": "Cook end: when all alarms are disarmed"
+        "name": "Cook end: alarms disarmed"
       },
       "show_rate": {
         "name": "Card: show rate of rise"
