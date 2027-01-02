@@ -29,6 +29,7 @@ from . import thermoworks
 from .const import (
     COLORS,
     CONF_COLOR,
+    CONF_DEMO,
     CONF_FIRST_NAME,
     CONF_GATEWAY,
     CONF_LIMIT,
@@ -37,7 +38,6 @@ from .const import (
     CONF_POLLING,
     CONF_ROLE,
     CONF_TEMPERATURE,
-    CONF_TEST,
     DOMAIN,
     ISSUE_POLLING,
     POLL_SECONDS,
@@ -133,8 +133,8 @@ class Manager:
             probe = self.engine.probes[probe_id] = Probe(probe_id, role)
             if role is Role.AMBIENT:
                 probe.high.target, probe.low.target = 300.0, 175.0
-            if sub.data.get(CONF_TEST):  # stays off phones, and doesn't start a cook by itself
-                probe.notify = probe.start_ready = False
+            if sub.data.get(CONF_DEMO):  # stays off phones, and doesn't start a cook by itself
+                probe.demo, probe.notify, probe.start_ready = True, False, False
             entity_id = sub.data[CONF_TEMPERATURE]
             # Probes added before 0.1.3 have no choice saved, so they get the rated limit
             # An RFX MEAT ships in 3° mode. What it's really set to can't be read
@@ -295,8 +295,8 @@ class Manager:
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
             "presets": {
                 "presets": setting_rules.describe_presets(setting_rules.PRESETS, self.celsius),
-                "smoker_presets": setting_rules.describe_presets(
-                    setting_rules.SMOKER_PRESETS, self.celsius
+                "ambient_presets": setting_rules.describe_presets(
+                    setting_rules.AMBIENT_PRESETS, self.celsius
                 ),
             },
             "colors": COLORS,
@@ -317,12 +317,13 @@ class Manager:
                 }
                 for i, d in devices.items() if d
             },
+            "gateway_device": self._device_of(self.entry.options.get(CONF_GATEWAY)),
             "polling": None if self._interval in (None, POLL_SECONDS) else {
                 "entity_id": self.entry.options.get(CONF_POLLING),
                 "current": self._interval,
                 "expected": POLL_SECONDS,
             },
-            "test_probes": any(s.data.get(CONF_TEST) for s in self.subentries.values()),
+            "demo_probes": any(s.data.get(CONF_DEMO) for s in self.subentries.values()),
             "more_phones": [
                 {"service": service, "name": phone_name(self.hass, service)}
                 for service in phone_services(self.hass) if service not in chosen
@@ -454,6 +455,10 @@ class Manager:
             notes += self.engine.observe(probe_id, main[2], temperatures)
         return notes
 
+    def _device_of(self, entity_id: str | None) -> str | None:
+        found = er.async_get(self.hass).async_get(entity_id) if entity_id else None
+        return found.device_id if found else None
+
     def _check_batteries(self) -> list[Notify]:
         """Check every battery once. A probe that is wired to the gateway has no own one."""
         batteries: dict[str | None, str | None] = {
@@ -506,8 +511,8 @@ class Manager:
     def _check_missing(self, _event: Event | None = None) -> None:
         """Report sources that no longer exist, rather than guessing a replacement."""
         used = {
-            e: i for e, i in self._by_entity.items() if not self.subentries[i].data.get(CONF_TEST)
-        }  # a test probe's own sensor is only added after this
+            e: i for e, i in self._by_entity.items() if not self.subentries[i].data.get(CONF_DEMO)
+        }  # a demo probe's own sensor is only added after this
         for key in (CONF_GATEWAY, CONF_POLLING):
             if key in self.entry.options:
                 used[self.entry.options[key]] = key

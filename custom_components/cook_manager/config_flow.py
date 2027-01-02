@@ -19,10 +19,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from . import thermoworks
+from . import demo_probes, thermoworks
 from .const import (
     COLORS,
     CONF_COLOR,
+    CONF_DEMOS,
     CONF_GATEWAY,
     CONF_LIMIT,
     CONF_LIMIT_ALERT,
@@ -104,6 +105,7 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Start with nothing chosen."""
         self._options: dict[str, Any] = {}
         self._probes: list[ConfigSubentryData] = []
+        self._demos = False
         self._asked = 0  # how many probes' limits have been answered
 
     @staticmethod
@@ -138,6 +140,7 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
                         unique_id=entity_id,
                     )
                 )
+            self._demos = user_input.pop(CONF_DEMOS, False)
             self._options = user_input
             return await self.async_step_limit()
 
@@ -146,6 +149,7 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
             vol.Optional(CONF_PROBES, default=[]): selector.EntitySelector(
                 selector.EntitySelectorConfig(filter=_TEMPERATURE, multiple=True)
             ),
+            vol.Optional(CONF_DEMOS, default=False): selector.BooleanSelector(),
             **_connections(self.hass),
         })
         return self.async_show_form(
@@ -167,8 +171,10 @@ class CookManagerConfigFlow(ConfigFlow, domain=DOMAIN):
             probe["data"] = {**probe["data"], **_saved_limit(self.hass, user_input)}
             self._asked += 1
         if self._asked == len(self._probes):
+            demos = demo_probes.describe([p["data"][CONF_COLOR] for p in self._probes])
             return self.async_create_entry(
-                title="Cook Manager", data={}, options=self._options, subentries=self._probes
+                title="Cook Manager", data={}, options=self._options,
+                subentries=self._probes + (demos if self._demos else []),
             )
         probe = self._probes[self._asked]
         rated = thermoworks.rated_limit(self.hass, probe["data"][CONF_TEMPERATURE])

@@ -14,9 +14,9 @@ from custom_components.cook_manager.engine import (
     Role,
 )
 from custom_components.cook_manager.settings import (
+    AMBIENT_PRESETS,
     PRESETS,
     RULES,
-    SMOKER_PRESETS,
     Level,
     Settings,
     changed,
@@ -309,7 +309,7 @@ def test_disarmed_alarm_and_muted_probe():
     assert s.kinds() == [Kind.COOK_ENDED]
 
 
-def test_ambient_low_alarm_waits_until_smoker_is_hot():
+def test_ambient_low_alarm_waits_until_it_is_hot():
     s = Sim(Probe("pit", Role.AMBIENT))
     s.e.set_low("pit", s.t, True, 200)
     s.run(30, pit=ramp(60, 250, 30))
@@ -372,7 +372,7 @@ def test_start_time_can_be_moved():
     assert s.e.started == s.t - 60
 
 
-def test_a_smoker_in_the_sun_does_not_start_a_cook():
+def test_an_ambient_probe_in_the_sun_does_not_start_a_cook():
     s = Sim(Probe("pit", Role.AMBIENT)).run(30, pit=118)
     assert not s.e.active
     assert s.run(1, pit=121).e.active
@@ -675,7 +675,7 @@ def test_rate_unknown_when_it_would_mislead():
 
 # Settings
 
-def test_settings_saved_by_0_1_4_are_kept_except_the_old_smoker_time():
+def test_settings_saved_by_0_1_4_are_kept_except_the_old_ambient_time():
     e = Sim(Probe("pit", Role.AMBIENT)).e
     alarm = {"armed": True, "target": 260.0, "window": 30.0, "delay": 600.0}
     old = {
@@ -712,12 +712,12 @@ def test_every_setting_survives_being_shown_and_saved():
     for celsius in (False, True):
         shown = {k: d["value"] for k, d in describe(defaults(celsius), celsius).items()}
         shown |= {"presets": [{"name": "Tri-tip", "temperature": 55}], "gateway_after": 5,
-                  "smoker_presets": [{"name": "Jerky", "temperature": 75}],
+                  "ambient_presets": [{"name": "Jerky", "temperature": 75}],
                   "probe_order": ["b", "a"], "ambient_chart_range": "alarms"}
         new = changed(Settings(), shown, celsius)
         assert {k: d["value"] for k, d in describe(new, celsius).items()} == shown
         assert load(Settings(), dump(new)) == new
-    assert shown["raise_by"] == 3 and shown["smoker_margin"] == 30 and shown["max_target"] == 315.6
+    assert shown["raise_by"] == 3 and shown["ambient_margin"] == 30 and shown["max_target"] == 315.6
     assert new.presets[0]["target"] == pytest.approx(131)
 
 
@@ -765,9 +765,9 @@ def test_presets_are_all_allowed_targets():
     assert all(RULES["presets"].low < t < 212 for cuts in PRESETS.values() for _, t in cuts)
     usual = Settings()
     assert all(
-        RULES["smoker_presets"].low < t - usual.smoker_margin
-        and t + usual.smoker_margin <= usual.max_target
-        for ones in SMOKER_PRESETS.values() for _, t in ones
+        RULES["ambient_presets"].low < t - usual.ambient_margin
+        and t + usual.ambient_margin <= usual.max_target
+        for ones in AMBIENT_PRESETS.values() for _, t in ones
     )
 
 
@@ -840,7 +840,7 @@ def test_each_automatic_end_can_be_turned_off():
     assert not s.run(121).e.active
 
 
-def test_smoker_reminders_have_their_own_time():
+def test_ambient_reminders_have_their_own_time():
     s = Sim(Probe("red"), Probe("pit", Role.AMBIENT), extras=True)
     set_(s, ambient_reminder_every=2, reminder_every=10)
     s.alarm("red", 150).alarm("pit", 300).run(1, red=120, pit=250).run(9, red=151, pit=310)
@@ -902,3 +902,36 @@ def test_low_battery_of_a_silent_or_muted_probe_is_not_told():
     s.run(10)
     s.e.low_batteries = []
     assert s.e.check_battery(None, 5, s.t) == []
+
+
+def test_countdown_in_the_warning_zone():
+    s = Sim(Probe("pit", Role.AMBIENT))
+    pit = s.e.probes["pit"]
+    pit.high.zone, pit.high.delay = 25, 180
+    s.run(1, pit=250).alarm("pit", 300)
+    until = lambda: s.e.zone_until(pit, pit.high, s.t)  # noqa: E731
+    assert until() is None
+    s.run(1, pit=280)
+    assert until() == s.t - 30 + 180
+    s.run(1, pit=260)
+    assert until() is None  # back out
+    s.run(1, pit=280).run(3, pit=280)
+    assert pit.high.triggered and until() is None
+
+
+def test_demo_probes_do_not_keep_a_real_cook_going():
+    for demo in (True, False):
+        s = Sim(Probe("red"), Probe("show", demo=demo)).alarm()
+        s.run(5, red=150, show=150).run(60, red=70, show=150)
+        assert s.e.active is not demo
+    s = Sim(Probe("show", demo=True)).alarm("show").run(5, show=150).run(60, show=150)
+    assert s.e.active
+
+
+def test_settings_of_0_1_11_keep_their_values():
+    new = load(Settings(), {
+        "smoker_presets": [{"name": "Jerky", "target": 165}], "smoker_margin": 40,
+        "meat_chart_range": "readings", "ambient_chart_range": "alarms",
+    })
+    assert (new.ambient_presets[0]["name"], new.ambient_margin) == ("Jerky", 40)
+    assert (new.meat_chart_range, new.ambient_chart_range) == ("fit", "alarms")

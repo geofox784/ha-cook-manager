@@ -171,6 +171,7 @@ class Probe:
     low: Alarm = field(default_factory=lambda: Alarm(Kind.LOW_ALARM, 200.0, ready=False))
     almost_ready: bool = True
     limit: float | None = None  # the most the probe itself can take
+    demo: bool = False  # made up, so it always reports
     too_hot: bool = False
     value: float | None = None
     last: float | None = None  # when `value` was measured
@@ -501,6 +502,15 @@ class Engine:
         """Return how far before an alarm's target its warning zone starts, if it has one."""
         return alarm.zone if self.settings.warning_zone else 0.0
 
+    def zone_until(self, p: Probe, alarm: Alarm, now: float) -> float | None:
+        """Return when an alarm triggers if the reading stays in its warning zone."""
+        if (
+            p.value is None or alarm.since is None or not (alarm.armed and alarm.ready)
+            or not self.zone(alarm) or not p.in_use or not self.connected(p, now)
+        ):
+            return None
+        return alarm.since + alarm.delay
+
     def _check_alarm(self, p: Probe, alarm: Alarm, now: float) -> list[Notify]:
         """Trigger an armed alarm if the reading reached its target, or stayed in its zone.
 
@@ -625,7 +635,10 @@ class Engine:
         """Return whether every probe went silent at once, with no gateway to say why."""
         if self.has_gateway:
             return False
-        seen = {p.id: p.seen for p in self.probes.values() if p.in_use and p.seen is not None}
+        seen = {
+            p.id: p.seen for p in self.probes.values()
+            if p.in_use and p.seen is not None and not p.demo
+        }
         if not seen:
             return False
         latest = max(seen.values())
@@ -633,8 +646,12 @@ class Engine:
         return len(group) > 1 and all(self.silent(self.probes[i], now) for i in group)
 
     def _in_cook(self) -> list[Probe]:
-        """Return probes that have reported during this cook, not ones left in a drawer."""
-        return [p for p in self.probes.values() if p.in_use and p.seen_in_cook]
+        """Return probes that have reported during this cook, not ones left in a drawer.
+
+        Demo probes never cool down or go silent, so they only count in a cook of their own.
+        """
+        used = [p for p in self.probes.values() if p.in_use and p.seen_in_cook]
+        return [p for p in used if not p.demo] or used
 
     def _end_reason(self, now: float) -> EndReason | None:
         settings = self.settings
