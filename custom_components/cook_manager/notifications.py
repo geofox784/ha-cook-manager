@@ -349,7 +349,7 @@ class Notifications:
                 manager.apply(engine.set_low(probe.id, now, armed=False))
         elif verb in ("SETALARM", "STARTCOOK") and len(token) == 2:
             probe = engine.probes.get(token[0])
-            if not probe or str(probe.episode) != token[1] or probe.start_ready:
+            if not probe or str(probe.episode) != token[1] or probe.warm_ready:
                 _LOGGER.debug("Ignoring an old notification button")
             elif verb == "SETALARM" and not probe.high.armed:
                 self._set_typed(probe, str(event.data.get("reply_text") or ""))

@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, UnitOfTemperature
+from homeassistant.const import CONF_NAME, EVENT_HOMEASSISTANT_STARTED, UnitOfTemperature
 from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -25,7 +25,7 @@ from homeassistant.util import slugify
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import settings as setting_rules
-from . import thermoworks
+from . import texts, thermoworks
 from .const import (
     COLORS,
     CONF_COLOR,
@@ -67,7 +67,8 @@ def running_manager(hass: HomeAssistant) -> Manager | None:
     return entries[0].runtime_data if loaded else None
 
 
-def _number(state: State | None) -> float | None:
+def number_in(state: State | None) -> float | None:
+    """Return an entity's state if it is a number."""
     try:
         return float(state.state) if state else None
     except ValueError:
@@ -134,7 +135,8 @@ class Manager:
             if role is Role.AMBIENT:
                 probe.high.target, probe.low.target = 300.0, 175.0
             if sub.data.get(CONF_DEMO):  # stays off phones, and doesn't start a cook by itself
-                probe.demo, probe.notify, probe.start_ready = True, False, False
+                probe.demo, probe.notify = True, False
+                probe.start_ready = probe.warm_ready = False
             entity_id = sub.data[CONF_TEMPERATURE]
             # Probes added before 0.1.3 have no choice saved, so they get the rated limit
             # An RFX MEAT ships in 3° mode. What it's really set to can't be read
@@ -282,6 +284,32 @@ class Manager:
         self.apply()
         async_dispatcher_send(self.hass, SIGNAL_SETTINGS)
 
+    @callback
+    def change_probe(self, probe_id: str, changes: dict[str, Any]) -> None:
+        """Change a probe's own settings. Its role, color and limit take a reload."""
+        if "charted" in changes:
+            self.engine.probes[probe_id].charted = changes["charted"]
+            self.apply()
+            async_dispatcher_send(self.hass, SIGNAL_SETTINGS)
+        sub = self.entry.subentries[probe_id]
+        data: dict[str, Any] = {
+            key: str(changes[key]) for key in (CONF_ROLE, CONF_COLOR, CONF_LIMIT_ALERT)
+            if key in changes
+        }
+        if CONF_LIMIT in changes:
+            limit = changes[CONF_LIMIT]
+            data[CONF_LIMIT] = None if limit is None else round(
+                setting_rules.from_shown(What.TEMPERATURE, limit, self.celsius), 1
+            )
+        title = sub.title
+        if CONF_NAME in changes:  # an empty one brings back the first name
+            first = self.first_name(probe_id)
+            title = changes[CONF_NAME].strip() or first
+            data[CONF_FIRST_NAME] = first
+        self.hass.config_entries.async_update_subentry(
+            self.entry, sub, title=title, data={**sub.data, **data}
+        )
+
     def describe_settings(self) -> dict[str, Any]:
         """Return everything that the card's gear needs besides entities."""
         registry = dr.async_get(self.hass)
@@ -289,7 +317,7 @@ class Manager:
             i: registry.async_get_device_by_identifier((DOMAIN, i), self.entry.entry_id)
             for i in self.engine.probes
         }
-        gateway = self._battery(self.entry.options.get(CONF_GATEWAY, ""))
+        gateway = self.battery_of(self.entry.options.get(CONF_GATEWAY, ""))
         chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
@@ -299,6 +327,7 @@ class Manager:
                     setting_rules.AMBIENT_PRESETS, self.celsius
                 ),
             },
+            "texts": texts.describe(),
             "colors": COLORS,
             "probes": {
                 d.id: {
@@ -307,7 +336,7 @@ class Manager:
                     "first_name": self.first_name(i),
                     "charted": self.engine.probes[i].charted,
                     "battery": (
-                        battery := self._battery(self.subentries[i].data[CONF_TEMPERATURE])
+                        battery := self.battery_of(self.subentries[i].data[CONF_TEMPERATURE])
                     ),
                     "wired": battery is not None and battery == gateway,  # to the gateway
                     "limit": setting_rules.to_shown(
@@ -317,7 +346,7 @@ class Manager:
                 }
                 for i, d in devices.items() if d
             },
-            "gateway_device": self._device_of(self.entry.options.get(CONF_GATEWAY)),
+            "gateway_device": self.device_of(self.entry.options.get(CONF_GATEWAY)),
             "polling": None if self._interval in (None, POLL_SECONDS) else {
                 "entity_id": self.entry.options.get(CONF_POLLING),
                 "current": self._interval,
@@ -343,7 +372,7 @@ class Manager:
         A probe can be seen without a new measurement. But without any reading it doesn't count
         as seen: a probe wired to a gateway can be unplugged while the gateway is still there.
         """
-        value = _number(new)
+        value = number_in(new)
         if new is None or value is None:
             return None
         unit = new.attributes.get("unit_of_measurement", FAHRENHEIT)
@@ -395,7 +424,7 @@ class Manager:
         gateway = self.hass.states.get(options.get(CONF_GATEWAY, ""))
         if gateway and (seen := _timestamp(gateway.state)) is not None:
             self.engine.gateway_seen(min(seen, self.now()))
-        interval = _number(self.hass.states.get(options.get(CONF_POLLING, "")))
+        interval = number_in(self.hass.states.get(options.get(CONF_POLLING, "")))
         if interval is not None:
             if interval != self._interval:  # the card warns about a wrong one
                 self._interval = interval
@@ -455,20 +484,21 @@ class Manager:
             notes += self.engine.observe(probe_id, main[2], temperatures)
         return notes
 
-    def _device_of(self, entity_id: str | None) -> str | None:
+    def device_of(self, entity_id: str | None) -> str | None:
+        """Return the device that an entity belongs to."""
         found = er.async_get(self.hass).async_get(entity_id) if entity_id else None
         return found.device_id if found else None
 
     def _check_batteries(self) -> list[Notify]:
         """Check every battery once. A probe that is wired to the gateway has no own one."""
         batteries: dict[str | None, str | None] = {
-            self._battery(self.entry.options.get(CONF_GATEWAY, "")): None
+            self.battery_of(self.entry.options.get(CONF_GATEWAY, "")): None
         }
         for probe_id, sub in self.subentries.items():
-            batteries.setdefault(self._battery(sub.data[CONF_TEMPERATURE]), probe_id)
+            batteries.setdefault(self.battery_of(sub.data[CONF_TEMPERATURE]), probe_id)
         notes: list[Notify] = []
         for battery, probe_id in batteries.items():
-            level = _number(self.hass.states.get(battery)) if battery else None
+            level = number_in(self.hass.states.get(battery)) if battery else None
             if level is not None:
                 notes += self.engine.check_battery(probe_id, level, self.now())
         return notes
@@ -476,9 +506,9 @@ class Manager:
     def _transmit_interval(self, entity_id: str) -> float:
         """Return how often the device behind an entity reports, or 0 if unknown."""
         other = self._sibling(entity_id, "-transmit-interval")
-        return (_number(self.hass.states.get(other)) or 0) if other else 0
+        return (number_in(self.hass.states.get(other)) or 0) if other else 0
 
-    def _battery(self, entity_id: str) -> str | None:
+    def battery_of(self, entity_id: str) -> str | None:
         """Return the battery level sensor of the device behind an entity, of any brand."""
         registry = er.async_get(self.hass)
         entity = registry.async_get(entity_id)

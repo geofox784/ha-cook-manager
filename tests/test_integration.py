@@ -13,14 +13,14 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
     async_mock_service,
 )
 
-from custom_components.cook_manager import demo_probes
+from custom_components.cook_manager import demo_probes, texts
 from custom_components.cook_manager.const import DOMAIN
 from custom_components.cook_manager.diagnostics import async_get_config_entry_diagnostics
 from custom_components.cook_manager.settings import RULES
@@ -229,12 +229,12 @@ async def test_unavailable_blip_is_harmless(kitchen):
     k = kitchen
     await k.do("turn_on", "switch.red_high_alarm")
     await k.run(12, red=150)
-    rate = k.state("sensor.red_rate_of_rise")
+    rate = k.state("sensor.red_rate_of_rise_per_hour")
     k.hass.states.async_set(RED, "unavailable")
     await k.hass.async_block_till_done()
     assert k.state("binary_sensor.red_connected") == "on"
     await k.run(1, red=150)
-    assert k.state("sensor.red_rate_of_rise") == rate != "unknown"
+    assert k.state("sensor.red_rate_of_rise_per_hour") == rate != "unknown"
     assert k.titles == []
 
 
@@ -295,7 +295,7 @@ async def test_start_time_can_be_changed(kitchen):
 
 async def test_dropout_settings(kitchen):
     k = kitchen
-    select, custom = "select.red_dropout_alert", "number.red_custom_dropout_time"
+    select, custom = "select.red_dropout_alert", "number.red_dropout_time"
     k.hass.states.async_set(POLL, "30")
     assert k.state(select) == "custom" and float(k.state(custom)) == 4  # not an RFX MEAT
     await k.do("select_option", select, option="rfx_1")
@@ -580,15 +580,15 @@ async def test_setup_asks_for_each_probes_limit(hass, freezer):
 
 async def test_settings_are_kept(kitchen):
     k = kitchen
-    await k.do("turn_off", "switch.cook_manager_alarm_reminders")
-    await k.do("set_value", "number.cook_manager_food_reminder_interval", value=3)
-    await k.do("set_value", "number.cook_manager_almost_done_alert_degrees", value=7)
+    await k.do("turn_off", "switch.cook_manager_reminders")
+    await k.do("set_value", "number.cook_manager_reminders_food_every", value=3)
+    await k.do("set_value", "number.cook_manager_alert_almost_done_by", value=7)
     await k.do("set_value", "number.pit_low_alarm_warning_zone", value=40)
     assert await k.hass.config_entries.async_reload(k.entry.entry_id)
     await k.hass.async_block_till_done()
-    assert k.state("switch.cook_manager_alarm_reminders") == "off"
-    assert float(k.state("number.cook_manager_food_reminder_interval")) == 3
-    assert float(k.state("number.cook_manager_almost_done_alert_degrees")) == 7
+    assert k.state("switch.cook_manager_reminders") == "off"
+    assert float(k.state("number.cook_manager_reminders_food_every")) == 3
+    assert float(k.state("number.cook_manager_alert_almost_done_by")) == 7
     assert float(k.state("number.pit_low_alarm_warning_zone")) == 40
 
 
@@ -626,7 +626,7 @@ async def test_card_reads_and_changes_settings(kitchen, card):
         "reminder_every": 7}))["success"]
     assert card.value("alert_meat") == "critical"
     assert k.state("switch.cook_manager_critical_food_and_ambient_alarms") == "off"  # ambient
-    assert float(k.state("number.cook_manager_food_reminder_interval")) == 7
+    assert float(k.state("number.cook_manager_reminders_food_every")) == 7
     assert k.hass.states.get("number.red_high_target").attributes["max"] == 900
     await k.do("set_value", "number.red_high_target", value=150)
     await k.run(1, red=151)
@@ -643,8 +643,8 @@ async def test_card_reads_and_changes_settings(kitchen, card):
 async def test_settings_entities_and_the_gear_agree(kitchen, card):
     k = kitchen
     await k.do("turn_on", "switch.cook_manager_critical_food_and_ambient_alarms")
-    await k.do("turn_off", "switch.cook_manager_almost_done_alert")
-    await k.do("set_value", "number.cook_manager_almost_done_alert_degrees", value=6)
+    await k.do("select_option", "select.cook_manager_alert_almost_done", option="off")
+    await k.do("set_value", "number.cook_manager_alert_almost_done_by", value=6)
     assert (await card.ask("settings/change", changes={}))["success"]
     assert [card.value(f"alert_{a}") for a in ("meat", "ambient", "almost_done")] == [
         "critical", "critical", "off"]
@@ -755,18 +755,16 @@ async def test_only_people_with_control_can_change_settings(kitchen, card, hass_
 
 def test_the_card_explains_every_setting():
     source = Path("custom_components/cook_manager/www/cook-manager-card.js").read_text()
-    text = source.split("const TEXT = {")[1].split("\n};")[0]
-    named = set(re.findall(r"^  (\w+): \[", text, re.M))
     rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", source))))
     charts = {key for key in RULES if "chart_" in key}
-    same = {key.split("_chart_")[1] for key in charts if "_chart_" in key}
-    assert named == rows == set(RULES) - {"presets", "ambient_presets", "probe_order"} - charts
-    chart = source.split("const CHART_TEXT = {")[1].split("\n};")[0]
-    assert set(re.findall(r"^  (\w+): \[", chart, re.M)) == same
-    shared = source.split("const CHARTS_TEXT = {")[1].split("\n};")[0]
-    assert set(re.findall(r"^  (\w+): \[", shared, re.M)) == {
-        key for key in charts if key.startswith("chart_")
-    }
+    shared = {key for key in charts if key.startswith("chart_")}
+    lists = {"presets", "ambient_presets", "probe_order"}
+    assert rows == set(RULES) - lists - charts
+    assert set(texts.SETTINGS) == rows | shared
+    assert set(texts.CHART) == {key.split("_chart_")[1] for key in charts - shared}
+    for name, keys in (("CHART_KEYS", set(texts.CHART)), ("CHARTS_KEYS", shared)):
+        line = re.search(rf"const {name} = \[(.*)\];", source)[1]
+        assert set(re.findall(r'"(\w+)"', line)) == keys
 
 
 async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
@@ -778,7 +776,7 @@ async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
     assert (await card.ask("probe/change", device_id=pit, role="meat", color="teal"))["success"]
     await k.hass.async_block_till_done()
     assert k.state(ACTIVE) == "on" and k.state("switch.pit_high_alarm") == "on"
-    assert k.hass.states.get("sensor.pit_rate_of_rise").attributes["color"] == "teal"
+    assert k.hass.states.get("sensor.pit_rate_of_rise_per_hour").attributes["color"] == "teal"
     low = ("switch.pit_low_alarm", "number.pit_low_target", "number.pit_low_alarm_warning_zone",
            "number.pit_high_alarm_warning_zone_time", "binary_sensor.pit_low_alarm_triggered")
     assert not any(registry.async_get(e) for e in low)
@@ -876,7 +874,7 @@ async def test_rate_of_rise_per_minute(kitchen):
     state = k.hass.states.get("sensor.red_rate_of_rise_per_minute")
     assert float(state.state) == pytest.approx(2, abs=0.05)
     assert state.attributes["unit_of_measurement"] == "°F/min"
-    assert float(k.state("sensor.red_rate_of_rise")) == pytest.approx(120, abs=3)
+    assert float(k.state("sensor.red_rate_of_rise_per_hour")) == pytest.approx(120, abs=3)
 
 
 async def test_card_hears_about_the_polling_interval(kitchen, card):
@@ -989,3 +987,90 @@ async def test_first_setup_offers_demo_probes(hass):
     assert hass.states.get("sensor.cook_manager_demo_probe_1") is not None
     demo_probes.add(hass, r["result"])  # they're all there already
     assert len(r["result"].subentries) == 6
+
+
+async def test_every_setting_is_an_entity_with_an_explanation(kitchen):
+    k = kitchen
+    registry = er.async_get(k.hass)
+    mine = er.async_entries_for_config_entry(registry, k.entry.entry_id)
+    ids = {e.unique_id.removeprefix(f"{k.entry.entry_id}_"): e for e in mine}
+    names = {"reminder_every": "reminder_interval", "almost_degrees": "almost_done_degrees"}
+    for key in set(RULES) - {"presets", "ambient_presets", "probe_order"}:
+        entity = ids[names.get(key, key)]
+        assert entity.entity_category == "config" and entity.original_name, key
+        assert (entity.disabled_by is not None) == ("chart" in key or key == "layout"), key
+    for entity in mine:
+        state = k.hass.states.get(entity.entity_id)
+        if state and entity.domain in ("number", "select", "switch"):
+            assert state.attributes["explanation"], entity.entity_id
+
+
+async def test_settings_can_be_changed_from_their_entities(kitchen, card):
+    k = kitchen
+    await k.do("select_option", "select.cook_manager_alert_gateway_lost", option="critical")
+    await k.do("set_value", "number.cook_manager_cook_end_cooled_below", value=70)
+    after = "number.cook_manager_alert_gateway_after"
+    assert float(k.state(after)) == 0
+    await k.do("set_value", after, value=12)
+    assert (await card.ask("settings/change", changes={"whole_degrees": True}))["success"]
+    assert k.state("switch.cook_manager_card_whole_degrees") == "on"
+    assert [card.value(key) for key in ("alert_gateway", "cold", "gateway_after")] == [
+        "critical", 70, 12]
+    await k.do("set_value", after, value=0)
+    assert k.entry.runtime_data.engine.settings.gateway_after is None
+    with pytest.raises(ServiceValidationError, match="lower than both"):
+        await k.do("set_value", "number.cook_manager_cook_end_cooled_below", value=150)
+
+
+async def test_setting_entities_use_celsius(kitchen):
+    k = kitchen
+    k.hass.config.units = METRIC_SYSTEM
+    assert await k.hass.config_entries.async_reload(k.entry.entry_id)
+    await k.hass.async_block_till_done()
+    cold, settings = "number.cook_manager_cook_end_cooled_below", lambda: (
+        k.entry.runtime_data.engine.settings)
+    await k.do("set_value", cold, value=20)
+    await k.do("set_value", "number.cook_manager_alert_almost_done_by", value=5)
+    assert settings().cold == pytest.approx(68) and settings().almost_degrees == pytest.approx(9)
+    assert k.hass.states.get(cold).attributes["unit_of_measurement"] == "°C"
+    assert float(k.state(cold)) == 20
+
+
+async def test_probe_settings_can_be_changed_from_their_entities(kitchen):
+    k = kitchen
+    await k.do("set_value", "number.red_max_device_temperature", value=212)
+    await k.do("select_option", "select.red_color", option="teal")
+    await k.do("select_option", "select.red_max_temperature_exceeded_alert", option="regular")
+    assert k.state("select.red_max_temperature_exceeded_alert") == "regular"
+    red = next(s for s in k.entry.subentries.values() if s.title == "Red").data
+    assert (red["max_temperature"], red["color"], red["limit_alert"]) == (212, "teal", "regular")
+    await k.do("set_value", "number.red_max_device_temperature", value=0)
+    assert k.state("binary_sensor.red_max_temperature_exceeded") == "unknown"
+    await k.do("select_option", "select.red_measures", option="ambient")
+    assert k.state("select.red_measures") == "ambient" and k.state("switch.red_low_alarm") == "off"
+
+
+async def test_probe_page_has_the_battery_and_a_link_to_the_real_device(kitchen):
+    k = kitchen
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(k.hass)
+    device = dr.async_get(k.hass).async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("other", "red")},
+        manufacturer="ThermoWorks", model="rfx meat")
+    registry = er.async_get(k.hass)
+    k.hass.states.async_remove(RED)
+    for kind, name in (("temperature", "red_temp"), ("battery", "red_battery")):
+        registry.async_get_or_create(
+            "sensor", "other", name, suggested_object_id=name, config_entry=other,
+            device_id=device.id, original_device_class=kind)
+    k.hass.states.async_set("sensor.red_battery", "64")
+    assert await k.hass.config_entries.async_reload(k.entry.entry_id)
+    await k.hass.async_block_till_done()
+    battery = next(e.entity_id for e in er.async_entries_for_config_entry(
+        registry, k.entry.entry_id) if e.translation_key == "battery")
+    assert float(k.state(battery)) == 64
+    ids = (registry.async_get(f"switch.{name}_in_use").device_id for name in ("red", "pit"))
+    red, pit = (dr.async_get(k.hass).async_get(one) for one in ids)
+    assert red.configuration_url == f"homeassistant://config/devices/device/{device.id}"
+    assert pit.configuration_url is None
+    assert (red.model, pit.model) == ("Probe, reads from ThermoWorks RFX MEAT", "Probe")

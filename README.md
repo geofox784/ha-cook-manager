@@ -42,10 +42,10 @@ cards:
 
 The clock above the first chart sets how much time both charts show. It starts on *This cook*
 during a cook, and another pick is remembered on each device. The arrows above each chart set
-which temperatures it shows: everything, only the readings, a fixed range or, for ambient probes,
-from 10° below the low alarm to 10° above the high one. The cog has the chart's other settings,
-and those that apply to both charts: clock time or time since the start of the cook, and vertical
-lines. It can also hide any of the chart's probes. That changes only the chart, not the alarms, and a
+which temperatures it shows: everything, a fixed range or, for ambient probes,
+from 10° below the low alarm to 10° above the high one. The cog lists
+every probe, to hide any of them in its chart, and then has the settings for both charts, such as clock
+time or time since the start of the cook, and for that chart. That changes only the chart, not the alarms, and a
 hidden probe is shown again once you remove it and add it back.
 
 With only one chart, it is twice as tall on a wide screen. Point at a chart to see the readings at
@@ -62,7 +62,8 @@ wired to a gateway shows the gateway's battery.
 
 The cog above the probes has everything about them: names, battery levels, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
-it too. Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for
+it too. Clear it to get the first name back. Tap a probe's temperature for its history, or its name
+for its device page. Drag a tile to move it; on a touchscreen, hold it for
 a moment first. On a phone, a row above the charts shows all current temperatures.
 
 Each probe's arrow points sideways while the temperature is level, and turns further up or down
@@ -87,7 +88,7 @@ These are the defaults. The gear can change the temperatures and times.
 |---|---|
 | **A cook starts** | when you arm an alarm or press *Start cook*; when a food probe with an armed alarm passes 100 °F; or when an ambient probe passes 120 °F. You get no notification |
 | **Its start time** | can be moved earlier or later, on the card or with the *Cook started time* entity. During a cook the chart begins there, unless you pick another time range |
-| **It asks first** | when a food probe with no armed alarm passes 100 °F, whether or not a cook is running. Its *Set high alarm* button lets you type the temperature in the alert |
+| **It asks first** | when a food probe with no armed alarm passes 100 °F, which has its own setting, whether or not a cook is running. Its *Set high alarm* button lets you type the temperature in the alert |
 | **A cook ends** | when every food probe that got hot has been under 80 °F for 5 minutes or silent for 30; 1 minute after the last alarm is disarmed; or after the gateway has been silent for 2 hours and no probe reports either. Each way of starting and ending can be turned off |
 | **It never ends** | because food is still cold, or during an outage of less than 2 hours |
 | **Ending a cook** | disarms every alarm and keeps the targets. If it ends by itself, or you end it from one alert while other alarms are armed, you get a notification with *Undo* |
@@ -96,9 +97,9 @@ These are the defaults. The gear can change the temperatures and times.
 | **Setting a target** | arms the alarm, for one probe or for all food probes |
 | **A food alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
-| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and ambient alarms each have their own time |
+| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Opening the app doesn't stop them. Food and ambient alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a food probe's target |
-| **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The probe's tile counts down that time. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off behind the probes' cog. Its reminders stop when the temperature is back out of the zone |
+| **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The probe's tile counts down that time. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off under *Alerts* in the settings. Its reminders stop when the temperature is back out of the zone |
 | **Low alarms** | are only for ambient probes, and wait until the probe has been above the warning zone. An armed low alarm has to be below an armed high one |
 | **"Max temperature exceeded"** | comes when any sensor in a probe reaches the max temperature of the device itself, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data. There is a sensor for the rate per hour and one per minute |
@@ -152,6 +153,15 @@ less often than every 30 seconds, the extra time is added.
 If the gateway stops reporting, you get one alert about that instead of one for each probe. The
 same goes for all probes going silent at once when there is no gateway sensor. Cook Manager works
 out how long to wait from how often the gateway reports, or you can enter a time.
+
+### Device pages
+
+Almost every setting of the card is also an entity, on the page of its probe or of Cook Manager itself,
+so automations can change it. Those about the charts are disabled until you enable them. To read what a
+setting does, open it there, then choose ⋮ → *Details*. Names, the order of probes and your own presets
+can only be changed on the card.
+
+A probe's page also shows the battery level of its real device, and *Visit* opens that device's page.
 
 ### Automations
 

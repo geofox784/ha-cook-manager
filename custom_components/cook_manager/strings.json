@@ -224,10 +224,10 @@
         "name": "Low target"
       },
       "reminder_interval": {
-        "name": "Food reminder interval"
+        "name": "Reminders: food every"
       },
       "almost_done_degrees": {
-        "name": "Almost done alert degrees"
+        "name": "Alert: almost done, by"
       },
       "high_window": {
         "name": "High alarm warning zone"
@@ -242,7 +242,88 @@
         "name": "Low alarm warning zone time"
       },
       "dropout_time": {
-        "name": "Custom dropout time"
+        "name": "Dropout time"
+      },
+      "ambient_reminder_every": {
+        "name": "Reminders: ambient every"
+      },
+      "battery_low": {
+        "name": "Alert: low battery at"
+      },
+      "critical_volume": {
+        "name": "Alert: critical volume"
+      },
+      "raise_by": {
+        "name": "Alert: raise button adds"
+      },
+      "gateway_after": {
+        "name": "Alert: gateway after"
+      },
+      "meat_hot": {
+        "name": "Cook start: food"
+      },
+      "ambient_hot": {
+        "name": "Cook start: ambient"
+      },
+      "cold": {
+        "name": "Cook end: cooled below"
+      },
+      "cold_for": {
+        "name": "Cook end: cooled for"
+      },
+      "silent_end": {
+        "name": "Cook end: silent for"
+      },
+      "outage_end": {
+        "name": "Cook end: gateway"
+      },
+      "no_alarm_end": {
+        "name": "Cook end: no alarms"
+      },
+      "rate_window": {
+        "name": "Rate of rise average"
+      },
+      "max_target": {
+        "name": "Highest target"
+      },
+      "ambient_margin": {
+        "name": "Ambient preset margin"
+      },
+      "chart_time_every": {
+        "name": "Charts: times along the bottom, every"
+      },
+      "chart_line_every": {
+        "name": "Charts: vertical lines, every"
+      },
+      "max_temperature": {
+        "name": "Max device temperature"
+      },
+      "meat_chart_margin": {
+        "name": "Food chart: past the alarms by"
+      },
+      "meat_chart_low": {
+        "name": "Food chart: from"
+      },
+      "meat_chart_high": {
+        "name": "Food chart: to"
+      },
+      "meat_chart_step": {
+        "name": "Food chart: temperature lines, every"
+      },
+      "ambient_chart_margin": {
+        "name": "Ambient chart: past the alarms by"
+      },
+      "ambient_chart_low": {
+        "name": "Ambient chart: from"
+      },
+      "ambient_chart_high": {
+        "name": "Ambient chart: to"
+      },
+      "ambient_chart_step": {
+        "name": "Ambient chart: temperature lines, every"
+      },
+      "warm_at": {
+        "name": "Alert: warming up at"
       }
     },
     "sensor": {
@@ -250,7 +331,7 @@
         "name": "Cook started"
       },
       "rate_of_rise": {
-        "name": "Rate of rise"
+        "name": "Rate of rise per hour"
       },
       "rate_of_rise_minute": {
         "name": "Rate of rise per minute"
@@ -260,6 +341,12 @@
       },
       "demo_battery": {
         "name": "Demo battery"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "gateway_battery": {
+        "name": "Gateway battery"
       }
     },
     "switch": {
@@ -287,13 +374,64 @@
         "name": "Notifications"
       },
       "reminders": {
-        "name": "Alarm reminders"
-      },
-      "almost_done": {
-        "name": "Almost done alert"
+        "name": "Reminders"
       },
       "phone": {
         "name": "Alerts to {phone}"
+      },
+      "warning_zone": {
+        "name": "Ambient warning zones"
+      },
+      "warn_phones": {
+        "name": "Card: no alerts warning"
+      },
+      "warn_polling": {
+        "name": "Card: polling warning"
+      },
+      "auto_start": {
+        "name": "Cook start: automatic"
+      },
+      "start_armed": {
+        "name": "Cook start: alarm armed"
+      },
+      "start_meat_hot": {
+        "name": "Cook start: food gets hot"
+      },
+      "start_ambient_hot": {
+        "name": "Cook start: ambient gets hot"
+      },
+      "auto_end": {
+        "name": "Cook end: automatic"
+      },
+      "end_cold": {
+        "name": "Cook end: probes cool down"
+      },
+      "end_silent": {
+        "name": "Cook end: probes silent"
+      },
+      "end_outage": {
+        "name": "Cook end: gateway silent"
+      },
+      "end_no_alarm": {
+        "name": "Cook end: alarms disarmed"
+      },
+      "show_rate": {
+        "name": "Card: show rate of rise"
+      },
+      "fine_steps": {
+        "name": "Card: 1° steps for − and +"
+      },
+      "whole_degrees": {
+        "name": "Card: whole degrees"
+      },
+      "show_battery": {
+        "name": "Card: always show battery level"
+      },
+      "chart_lines": {
+        "name": "Charts: vertical lines"
+      },
+      "charted": {
+        "name": "Show in chart"
       }
     },
     "datetime": {
@@ -309,6 +447,151 @@
           "rfx_1_5": "ThermoWorks RFX 1.5° mode (2 min)",
           "rfx_3": "ThermoWorks RFX 3° mode (4 min)",
           "custom": "Custom"
+        }
+      },
+      "alert_meat": {
+        "name": "Alert: food reaches its target",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_ambient": {
+        "name": "Alert: ambient temp too high or too low",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_almost_done": {
+        "name": "Alert: almost done",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_hot_no_alarm": {
+        "name": "Alert: warming up with no alarm set",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_probe_silent": {
+        "name": "Alert: probe stopped reporting",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_gateway": {
+        "name": "Alert: gateway lost",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_cook_ended": {
+        "name": "Alert: cook automatically ended",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_cook_resumed": {
+        "name": "Alert: cook came back",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_mode": {
+        "name": "Alert: probe in another mode",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "alert_battery": {
+        "name": "Alert: low battery",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
+        }
+      },
+      "rate_per": {
+        "name": "Card: rate of rise per",
+        "state": {
+          "hour": "Hour",
+          "minute": "Minute"
+        }
+      },
+      "layout": {
+        "name": "Card: charts on a wide screen",
+        "state": {
+          "above": "Above the probes",
+          "beside": "Beside the probes"
+        }
+      },
+      "chart_time": {
+        "name": "Charts: show time as",
+        "state": {
+          "clock": "Clock time",
+          "elapsed": "Time since start"
+        }
+      },
+      "meat_chart_range": {
+        "name": "Food chart: temperatures shown",
+        "state": {
+          "fit": "Fit all",
+          "alarms": "Near alarms",
+          "fixed": "Fixed range"
+        }
+      },
+      "ambient_chart_range": {
+        "name": "Ambient chart: temperatures shown",
+        "state": {
+          "fit": "Fit all",
+          "alarms": "Near alarms",
+          "fixed": "Fixed range"
+        }
+      },
+      "measures": {
+        "name": "Measures",
+        "state": {
+          "meat": "Food",
+          "ambient": "Ambient"
+        }
+      },
+      "probe_color": {
+        "name": "Color",
+        "state": {
+          "red": "Red",
+          "blue": "Blue",
+          "green": "Green",
+          "black": "Black",
+          "yellow": "Yellow",
+          "orange": "Orange",
+          "purple": "Purple",
+          "teal": "Teal"
+        }
+      },
+      "limit_alert": {
+        "name": "Max temperature exceeded alert",
+        "state": {
+          "off": "Off",
+          "regular": "Regular",
+          "critical": "Critical"
         }
       }
     }

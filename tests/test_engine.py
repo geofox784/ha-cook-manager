@@ -821,6 +821,29 @@ def test_each_automatic_start_can_be_turned_off():
     assert s.alarm().e.active
 
 
+def test_warming_up_has_its_own_temperature():
+    s = set_(Sim(), warm_at=80, meat_hot=130).run(5, red=85).run(5, red=140)
+    assert s.kinds() == [Kind.HOT_NO_ALARM] and s.notes[0].value == 85 and not s.e.active
+    s.run(5, red=72).run(5, red=85)  # not cool enough to ask again
+    assert len(s.notes) == 1
+    s.run(5, red=60).run(5, red=85)
+    assert len(s.notes) == 2
+    s = set_(Sim(), warm_at=150, start_armed=False).run(5, red=140)
+    assert s.kinds() == []
+    assert s.run(5, red=80).alarm().run(5, red=110).run(5, red=160).e.active and s.notes == []
+
+
+def test_warming_up_keeps_the_temperature_it_shared():
+    assert load(Settings(), {"meat_hot": 90.0}).warm_at == 90
+    assert load(Settings(), {"meat_hot": 90.0, "warm_at": 70.0}).warm_at == 70
+    s = Sim().run(5, red=120)
+    saved = s.e.dump()
+    del saved["probes"]["red"]["warm_ready"]
+    new = Sim()
+    new.e.load(saved)
+    assert not new.e.probes["red"].warm_ready
+
+
 def test_each_automatic_end_can_be_turned_off():
     def cook(**changes):
         return set_(Sim(), **changes).alarm().run(5, red=150)

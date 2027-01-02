@@ -103,7 +103,7 @@ class Notify:
 
 _PROBE_SAVED = (
     "in_use", "charted", "notify", "almost_ready", "too_hot", "value", "last", "start_ready",
-    "seen_in_cook", "hot_in_cook", "cold_since", "episode",
+    "warm_ready", "seen_in_cook", "hot_in_cook", "cold_since", "episode",
     "seen", "contact", "mode", "custom_after", "suggested",
 )
 _ALARM_SAVED = (
@@ -122,13 +122,15 @@ def _upgrade(saved: dict[str, Any]) -> dict[str, Any]:
     0.1.2 saved each alarm as high_armed, high_target and high_ready. Before that, the first
     and last were called high_enabled and high_armed.
     """
+    if "start_ready" in saved and "warm_ready" not in saved:  # until 0.1.12 they were one
+        saved = saved | {"warm_ready": saved["start_ready"]}
     if "high" in saved:
         return saved
     old = "high_enabled" in saved
     armed, ready = ("enabled", "armed") if old else ("armed", "ready")
     new = dict(saved)
     if old and "start_armed" in saved:
-        new["start_ready"] = saved["start_armed"]
+        new["start_ready"] = new["warm_ready"] = saved["start_armed"]
     for side in ("high", "low"):
         names = {"armed": armed, "target": "target", "ready": ready}
         new[side] = {
@@ -175,7 +177,8 @@ class Probe:
     too_hot: bool = False
     value: float | None = None
     last: float | None = None  # when `value` was measured
-    start_ready: bool = True
+    start_ready: bool = True  # hasn't got as hot as cooking since it was last cool
+    warm_ready: bool = True  # the same, for warming up with no alarm set
     seen_in_cook: bool = False
     hot_in_cook: bool = False
     cold_since: float | None = None
@@ -486,17 +489,23 @@ class Engine:
 
     def _check_start(self, p: Probe, now: float) -> list[Notify]:
         assert p.value is not None
+        settings, food = self.settings, p.role is Role.MEAT
+        notes: list[Notify] = []
+        if p.value < settings.warm_at - REARM_BELOW:
+            p.warm_ready = True
+        elif p.value >= settings.warm_at and p.warm_ready:
+            p.warm_ready = False
+            p.episode += 1
+            if food and not p.high.armed and p.notify:
+                notes.append(Notify(Kind.HOT_NO_ALARM, p.id, p.value))
         if p.value < self.hot(p) - REARM_BELOW:
             p.start_ready = True
-        if p.value < self.hot(p) or not p.start_ready:
-            return []
-        p.start_ready = False
-        p.episode += 1
-        if p.role is Role.MEAT and not p.high.armed:
-            return [Notify(Kind.HOT_NO_ALARM, p.id, p.value)] if p.notify else []
-        settings = self.settings
-        starts = settings.start_meat_hot if p.role is Role.MEAT else settings.start_ambient_hot
-        return self._auto_start(now) if starts else []
+        elif p.value >= self.hot(p) and p.start_ready:
+            p.start_ready = False
+            starts = settings.start_meat_hot if food else settings.start_ambient_hot
+            if starts and (p.high.armed or not food):
+                notes += self._auto_start(now)
+        return notes
 
     def zone(self, alarm: Alarm) -> float:
         """Return how far before an alarm's target its warning zone starts, if it has one."""
@@ -772,7 +781,7 @@ class Engine:
                 notes += self._change(p, alarm, now, armed=False)
             # If a probe that went quiet comes back hot, that is a cook again
             if self.active and not p.fresh(now):
-                p.start_ready = True
+                p.start_ready = p.warm_ready = True
         self.active = False
         return notes
 
@@ -794,8 +803,9 @@ class Engine:
                 for key, value in was.items():
                     setattr(alarm, key, value)
         for p in self.probes.values():  # hot already, so that isn't news
-            if p.fresh(now) and p.value is not None and p.value >= self.hot(p):
-                p.start_ready = False
+            if p.fresh(now) and p.value is not None:
+                p.start_ready = p.start_ready and p.value < self.hot(p)
+                p.warm_ready = p.warm_ready and p.value < self.settings.warm_at
         return self._wake(now)
 
     # Settings

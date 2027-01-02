@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from operator import attrgetter
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
@@ -17,7 +18,7 @@ from .const import SIGNAL_SETTINGS
 from .engine import Engine, Notify, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager, phone_name
-from .settings import Level, Settings
+from .settings import RULES, Level, Settings, What
 
 
 def _set_low(engine: Engine, probe: Probe, on: bool, now: float) -> list[Notify]:
@@ -49,7 +50,7 @@ def _critical_changes(settings: Settings, on: bool) -> dict[str, Any]:
 
 @dataclass(frozen=True, kw_only=True)
 class SettingDescription(SwitchEntityDescription):
-    """A setting for all probes that is also an entity. The card's gear has the rest."""
+    """A switch for all probes."""
 
     get: Callable[[Settings], bool]
     changes: Callable[[Settings, bool], dict[str, Any]]
@@ -61,20 +62,15 @@ SETTINGS = (
         get=lambda s: s.alert_meat is s.alert_ambient is Level.CRITICAL,
         changes=_critical_changes,
     ),
-    SettingDescription(
-        key="reminders",
-        entity_category=EntityCategory.CONFIG,
-        get=lambda s: s.reminders,
-        changes=lambda s, on: {"reminders": on},
-    ),
-    SettingDescription(
-        key="almost_done",
-        entity_category=EntityCategory.CONFIG,
-        get=lambda s: s.alert_almost_done is not Level.OFF,
-        changes=lambda s, on: (
-            {} if on and s.alert_almost_done is not Level.OFF
-            else {"alert_almost_done": Level.REGULAR if on else Level.OFF}
-        ),
+    *(
+        SettingDescription(
+            key=key,
+            entity_category=EntityCategory.CONFIG,
+            entity_registry_enabled_default="chart" not in key,
+            get=attrgetter(key),
+            changes=lambda s, on, key=key: {key: on},
+        )
+        for key, rule in RULES.items() if rule.what is What.SWITCH
     ),
 )
 PROBE_SWITCHES = (
@@ -119,7 +115,7 @@ async def async_setup_entry(
                 ProbeSwitch(manager, probe_id, d)
                 for d in PROBE_SWITCHES
                 if probe.role is Role.AMBIENT or not d.ambient_only
-            ],
+            ] + [Charted(manager, probe_id)],
             config_subentry_id=probe_id,
         )
 
@@ -133,6 +129,7 @@ class Setting(CookEntity, SwitchEntity):
         """Remember the description."""
         super().__init__(manager, desc.key)
         self.entity_description = desc
+        self.explain(desc.key)
 
     @property
     def is_on(self) -> bool:
@@ -140,7 +137,7 @@ class Setting(CookEntity, SwitchEntity):
         return self.entity_description.get(self.engine.settings)
 
     def _set(self, on: bool) -> None:
-        self.manager.change_settings(self.entity_description.changes(self.engine.settings, on))
+        self.change_settings(self.entity_description.changes(self.engine.settings, on))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn it on."""
@@ -160,6 +157,7 @@ class ProbeSwitch(ProbeEntity, SwitchEntity):
         """Remember the description."""
         super().__init__(manager, probe_id, desc.key)
         self.entity_description = desc
+        self.explain(desc.key)
 
     @property
     def is_on(self) -> bool:
@@ -186,6 +184,31 @@ class ProbeSwitch(ProbeEntity, SwitchEntity):
         self._set(False)
 
 
+class Charted(ProbeEntity, SwitchEntity):
+    """Whether the card's chart shows the probe."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, manager: Manager, probe_id: str) -> None:
+        """Set the ids."""
+        super().__init__(manager, probe_id, "charted")
+        self.explain("charted")
+
+    @property
+    def is_on(self) -> bool:
+        """Return the setting."""
+        return self.probe.charted
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Show it."""
+        self.manager.change_probe(self.probe_id, {"charted": True})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Hide it."""
+        self.manager.change_probe(self.probe_id, {"charted": False})
+
+
 class Phone(CookEntity, SwitchEntity):
     """Whether one of the chosen phones gets alerts."""
 
@@ -194,6 +217,7 @@ class Phone(CookEntity, SwitchEntity):
     def __init__(self, manager: Manager, service: str) -> None:
         """Remember which phone."""
         super().__init__(manager, "phone")
+        self.explain("phone")
         self._service = service
         self._attr_unique_id = f"{manager.entry.entry_id}_phone_{service}"
         name = phone_name(manager.hass, service)
