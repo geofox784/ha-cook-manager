@@ -74,6 +74,7 @@ of a number, with when it was last seen. The card follows Home Assistant's light
 The button beside the gear at the top puts the charts above or beside the probes on a wide screen.
 Lines under it warn you when there's no contact with the gateway, when nobody gets alerts, or when ThermoWorks isn't polled every 30 seconds.
 Close one of the last two with its ×, and turn it back on under *Alerts* in the settings.
+After an update, a page that still runs the old version says so, with a *Refresh* button.
 
 The gear at the top has the settings for the layout, alerts and cooks, and adds phones. Every
 setting has an ⓘ that explains it, and the box at the top of each settings window searches them. They are saved in the integration, so they apply on all devices

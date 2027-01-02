@@ -44,6 +44,7 @@ from .const import (
     SIGNAL_SETTINGS,
     SUBENTRY_PROBE,
     THERMOWORKS,
+    VERSION,
 )
 from .engine import Engine, Mode, Notify, Probe, Role
 from .notifications import ACTION_EVENT, Notifications
@@ -320,6 +321,7 @@ class Manager:
         gateway = self.battery_of(self.entry.options.get(CONF_GATEWAY, ""))
         chosen = {phone.removeprefix("notify.") for phone in self.phones}
         return {
+            "version": VERSION,  # the card in an open browser can be older
             "settings": setting_rules.describe(self.engine.settings, self.celsius),
             "presets": {
                 "presets": setting_rules.describe_presets(setting_rules.PRESETS, self.celsius),
