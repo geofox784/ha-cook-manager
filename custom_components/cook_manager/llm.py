@@ -5,7 +5,7 @@ control devices: Assist with an AI model, and others through the MCP server. As 
 Home Assistant, an assistant only gets what the user exposed to it:
 
 - a probe can be seen if any of its Cook Manager entities is exposed
-- its alarm can be changed if the alarm's switch or target is exposed
+- its alarm can be changed if the alarm's switch or temperature is exposed
 - a cook can be started or ended if that button is exposed
 """
 
@@ -98,7 +98,7 @@ def _time(at: float) -> str:
 
 def _alarm_status(manager: Manager, alarm: Alarm) -> dict[str, Any]:
     return {
-        "target": to_shown(What.TEMPERATURE, alarm.target, manager.celsius),
+        "temperature": to_shown(What.TEMPERATURE, alarm.target, manager.celsius),
         "armed": alarm.armed,
         "triggered": alarm.triggered,
     }
@@ -207,9 +207,10 @@ class GetStatusTool(_CookTool):
     title = "Get cook status"
     description = (
         "Get the current temperature of each food, smoker, grill or oven probe, how fast it is "
-        "changing, its alarm targets and whether each alarm is armed or triggered, and whether a "
-        "cook is running and since when. An armed alarm is watching. A triggered one has reached "
-        "its target and hasn't been dealt with."
+        "changing, the temperature each alarm is set to and whether it is armed or triggered, "
+        "and whether a cook is running and since when. An armed alarm is watching. A "
+        "triggered one has reached its temperature and hasn't been dealt with. An alarm's "
+        "temperature is also called its target."
     )
     annotations = ToolAnnotations(
         read_only=True, destructive=False, idempotent=True, open_world=False
@@ -237,20 +238,20 @@ class SetAlarmTool(_CookTool):
         low_names = list(access.alarms("low").values())
         names = list(dict.fromkeys([*access.alarms("high").values(), *low_names]))
         self.description = (
-            "Set the target temperature of an alarm and arm it, or disarm it, on one or more "
-            "probes. Arming an alarm also starts a cook, and one whose target has already been "
-            "reached triggers at once. Changing an alarm that is triggered also stops its "
-            "reminders. Only disarm an alarm when the user asks for that."
+            "Set the temperature of an alarm, also called its target, and arm it, or disarm it, on "
+            "one or more probes. Arming an alarm also starts a cook, and one whose temperature has "
+            "already been reached triggers at once. Changing an alarm that is triggered also stops "
+            "its reminders. Only disarm an alarm when the user asks for that."
         )
         lowest, highest = self._range(manager)
         sides = ["high"]
-        about_side = "The high alarm triggers when the temperature rises to the target."
+        about_side = "The high alarm triggers when the probe rises to the alarm's temperature."
         if low_names:
             sides.append("low")
             about_side += (
                 " The low alarm is for when a smoker, grill or oven gets too cold, and only "
                 f"these have one: {', '.join(low_names)}. Their alarms can also trigger a little "
-                "before the target, when the temperature stays in the warning zone next to it."
+                "before that, when the temperature stays in the warning zone next to it."
             )
         self.parameters = vol.Schema({
             vol.Required("probes", description="The names of the probes to change"): vol.All(
@@ -259,7 +260,7 @@ class SetAlarmTool(_CookTool):
             vol.Optional("alarm", default="high", description=about_side): vol.In(sides),
             vol.Optional(
                 "temperature",
-                description=f"The new target in {unit}. Leave it out to keep the current target",
+                description=f"The new temperature in {unit}. Leave it out to keep the current one",
             ): vol.All(vol.Coerce(float), vol.Range(min=lowest, max=highest)),
             vol.Optional(
                 "armed", default=True, description="True to arm the alarm, false to disarm it"

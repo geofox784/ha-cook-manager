@@ -21,8 +21,8 @@ from custom_components.cook_manager.const import DOMAIN
 from .test_integration import ACTIVE, Kitchen
 
 ASSISTANT = "conversation"
-ALL = ("switch.red_high_alarm", "number.pit_high_target", "number.pit_low_target",
-       "button.cook_manager_cook_start", "button.cook_manager_cook_end")
+ALL = ("switch.red_high_alarm", "number.pit_high_alarm_temperature",
+       "number.pit_low_alarm_temperature", "button.cook_manager_cook_start", "button.cook_manager_cook_end")
 
 
 class Assistant:
@@ -77,7 +77,7 @@ async def test_only_what_is_exposed_is_offered(ai):
     assert set(await ai.tools()) == {"get_status"}
     assert "Cook Manager" in (await ai.api()).api_prompt
     assert [p["name"] for p in (await ai.call("get_status")).data["probes"]] == ["Red"]
-    ai.expose("number.pit_low_target")
+    ai.expose("number.pit_low_alarm_temperature")
     tool = (await ai.tools())["set_alarm"]
     with pytest.raises(vol.Invalid):
         tool.parameters({"probes": ["Red"]})
@@ -122,7 +122,7 @@ async def test_tools_can_be_described_to_a_model(ai):
 async def test_status(ai):
     k = ai.k
     ai.expose(*ALL)
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     for n in range(24):
         await k.run(0.5, red=60 + n, pit=250)
     data = (await ai.call("get_status")).data
@@ -130,7 +130,7 @@ async def test_status(ai):
     assert data["cook"]["active"] and data["cook"]["minutes_so_far"] == 12
     red = await ai.probe("Red")
     assert red["temperature"] == 83 and red["reporting"] and red["change_per_hour"] == 120
-    assert red["high_alarm"] == {"target": 150, "armed": True, "triggered": False}
+    assert red["high_alarm"] == {"temperature": 150, "armed": True, "triggered": False}
     assert "low_alarm" not in red and "warnings" not in red
     assert "low_alarm" in await ai.probe("Pit")
     await k.run(10, pit=250)
@@ -145,7 +145,7 @@ async def test_set_and_disarm_alarms(ai):
     await k.run(1, red=90, pit=250)
     result = await ai.call("set_alarm", probes=["Red"], temperature=150)
     assert not result.error and result.data["cook"]["active"]
-    assert k.state("number.red_high_target") == "150.0"
+    assert k.state("number.red_high_alarm_temperature") == "150.0"
     assert k.state("switch.red_high_alarm") == "on" and k.state(ACTIVE) == "on"
     await ai.call("set_alarm", probes=["Pit"], alarm="low", temperature=225)
     assert k.state("switch.pit_low_alarm") == "on" and k.state("switch.pit_high_alarm") == "off"
@@ -154,9 +154,9 @@ async def test_set_and_disarm_alarms(ai):
     assert (await ai.probe("Red"))["high_alarm"]["triggered"]
     await ai.call("set_alarm", probes=["Red"], armed=False)
     assert k.state("switch.red_high_alarm") == "off"
-    assert k.state("number.red_high_target") == "150.0"
+    assert k.state("number.red_high_alarm_temperature") == "150.0"
     await ai.call("set_alarm", probes=["Red", "Pit"], temperature=280, armed=False)
-    assert k.state("number.pit_high_target") == "280.0"
+    assert k.state("number.pit_high_alarm_temperature") == "280.0"
     assert k.state("switch.pit_high_alarm") == "off"
     for bad in (9000, float("nan"), "hot"):
         with pytest.raises(vol.Invalid):
@@ -202,7 +202,7 @@ async def test_celsius(ai):
     await k.run(1, red=212)
     await ai.call("set_alarm", probes=["Red"], temperature=110)
     red = await ai.probe("Red")
-    assert red["temperature"] == 100 and red["high_alarm"]["target"] == 110
+    assert red["temperature"] == 100 and red["high_alarm"]["temperature"] == 110
     assert k.entry.runtime_data.engine.probes[
         next(iter(k.entry.runtime_data.subentries))].high.target == pytest.approx(230)
 
@@ -221,9 +221,9 @@ async def test_people_without_control_cannot_change_anything(ai, hass_admin_user
 async def test_names_are_the_users_and_never_ambiguous(ai):
     ai.expose(*ALL)
     registry = dr.async_get(ai.hass)
-    for entity_id in ("switch.red_high_alarm", "number.pit_high_target"):
+    for entity_id in ("switch.red_high_alarm", "number.pit_high_alarm_temperature"):
         registry.async_update_device(
             er.async_get(ai.hass).async_get(entity_id).device_id, name_by_user="Brisket")
     await ai.call("set_alarm", probes=["Brisket 2"], temperature=300)
-    assert ai.k.state("number.pit_high_target") == "300.0"
+    assert ai.k.state("number.pit_high_alarm_temperature") == "300.0"
     assert ai.k.state("switch.red_high_alarm") == "off"
