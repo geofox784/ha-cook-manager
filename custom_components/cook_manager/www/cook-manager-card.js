@@ -103,8 +103,10 @@ dialog[open] { display: flex; flex-direction: column; }
 details .group > :not(h4), .sheet h4 ~ :not(h4) { margin-left: 16px; }
 .group > p { margin-block: 0 4px; font-size: 14px; color: var(--secondary-text-color); }
 .set { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-height: 52px; font-size: 14px; }
-.set .label { flex: 1 1 110px; min-width: 0; }
-.set .value { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.set .label { flex: 1 1 64px; min-width: 0; }
+/* Every box ends at the same place, with room for a unit after it */
+.set .value { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 136px; }
+.set .value select { min-width: 104px; }
 .set .value input { width: 104px; }
 .set .value input::placeholder { font-size: 14px; }
 .set .value.wide { flex: 1 1 100%; }
@@ -117,7 +119,7 @@ details .group > :not(h4), .sheet h4 ~ :not(h4) { margin-left: 16px; }
 .nothing { color: var(--secondary-text-color); }
 .note a[href] { color: var(--primary-color); font-weight: 600; }
 .set.named input { flex: 1; min-width: 0; }
-.set .value span { min-width: 24px; color: var(--secondary-text-color); }
+.set .value span { flex: none; width: 26px; color: var(--secondary-text-color); }
 .set .bad { flex: 1 1 100%; color: var(--error-color); padding-bottom: 6px; }
 .switch { width: 48px; height: 28px; margin: 8px 0; border-radius: 14px; background: var(--disabled-color, #9e9e9e); position: relative; flex: none; }
 .switch::before { content: ""; position: absolute; inset: -8px 0; }
@@ -130,7 +132,6 @@ details .group > :not(h4), .sheet h4 ~ :not(h4) { margin-left: 16px; }
 .small .own { scroll-margin-top: 64px; }
 .small .quiet { font-size: 14px; color: var(--secondary-text-color); }
 .small .sheet { padding-top: 12px; }
-.small .set .label { flex-basis: 90px; }
 .small p { margin-block: 0 8px; }
 .small h4 { margin: 0; font-size: 14px; }
 .small .set + h4 { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--divider-color); }
@@ -648,7 +649,7 @@ class CookManagerCard extends HTMLElement {
       if (service) this._save(this._hass.callWS({ type: "cook_manager/phone/add", service }), ui.more.bad);
     } });
     ui.more = { select: more, bad: el("div", { className: "bad", hidden: true }) };
-    ui.more.node = el("div", { className: "set" }, el("span", { className: "label" }, "Add a phone"), el("div", { className: "value" }, more), ui.more.bad);
+    ui.more.node = el("div", { className: "set" }, el("span", { className: "label" }, "Add a phone"), el("div", { className: "value" }, more, el("span")), ui.more.bad);
     ui.noPhones = el("p");
     const title = (text) => el("h4", {}, text);
     ui.settings = this._sheet("Settings",
@@ -935,7 +936,7 @@ class CookManagerCard extends HTMLElement {
         });
         row.control.addEventListener("keydown", (e) => { if (e.key === "Enter") row.control.blur(); });
       }
-      row.value.append(row.control, ...(s.what === "switch" || s.choices ? [] : [el("span", {}, this._unit(s))]));
+      row.value.append(row.control, el("span", {}, s.what === "switch" || s.choices ? "" : this._unit(s)));
     }
     setText(row.label, name ?? s.label);
     row.control.ariaLabel = row.label.textContent;
