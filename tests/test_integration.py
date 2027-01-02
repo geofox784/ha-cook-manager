@@ -779,7 +779,8 @@ async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
     assert k.state(ACTIVE) == "on" and k.state("switch.pit_high_alarm") == "on"
     assert k.hass.states.get("sensor.pit_rate_of_rise_per_hour").attributes["color"] == "teal"
     low = ("switch.pit_low_alarm", "number.pit_low_alarm_temperature",
-           "number.pit_low_alarm_warning_zone", "number.pit_high_alarm_warning_zone_time", "binary_sensor.pit_low_alarm_triggered")
+           "number.pit_low_alarm_warning_zone", "number.pit_high_alarm_warning_zone_time",
+           "binary_sensor.pit_low_alarm_triggered")
     assert not any(registry.async_get(e) for e in low)
     assert (await card.ask("probe/change", device_id=pit, role="ambient"))["success"]
     await k.hass.async_block_till_done()

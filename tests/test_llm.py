@@ -22,7 +22,8 @@ from .test_integration import ACTIVE, Kitchen
 
 ASSISTANT = "conversation"
 ALL = ("switch.red_high_alarm", "number.pit_high_alarm_temperature",
-       "number.pit_low_alarm_temperature", "button.cook_manager_cook_start", "button.cook_manager_cook_end")
+       "number.pit_low_alarm_temperature", "button.cook_manager_cook_start",
+       "button.cook_manager_cook_end")
 
 
 class Assistant:
