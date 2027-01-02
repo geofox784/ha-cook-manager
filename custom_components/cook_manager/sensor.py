@@ -6,14 +6,15 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_COLOR, CONF_DEMO, CONF_ROLE, CONF_TEMPERATURE
+from .const import CONF_COLOR, CONF_DEMO, CONF_GATEWAY, CONF_ROLE, CONF_TEMPERATURE
 from .demo_probes import DemoBattery, DemoReading
 from .entity import CookEntity, ProbeEntity
-from .manager import CookManagerEntry
+from .manager import CookManagerEntry, Manager, number_in
 
 
 async def async_setup_entry(
@@ -31,6 +32,9 @@ async def async_setup_entry(
             reading = DemoReading(manager, probe_id, "demo_reading")
             reading.entity_id = sub.data[CONF_TEMPERATURE]
             sensors += [reading, DemoBattery(manager, probe_id, "demo_battery")]
+        elif battery := manager.battery_of(sub.data[CONF_TEMPERATURE]):
+            wired = battery == manager.battery_of(manager.entry.options.get(CONF_GATEWAY, ""))
+            sensors.append(ProbeBattery(manager, probe_id, battery, wired))
         async_add_entities(sensors, config_subentry_id=probe_id)
 
 
@@ -91,3 +95,22 @@ class RateOfRisePerMinute(RateOfRise):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Leave these to the other one."""
         return {}
+
+
+class ProbeBattery(ProbeEntity, SensorEntity):
+    """The battery level of the probe's own device, or of the gateway it's wired to."""
+
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, manager: Manager, probe_id: str, source: str, wired: bool) -> None:
+        """Remember where the level comes from."""
+        super().__init__(manager, probe_id, "gateway_battery" if wired else "battery")
+        self._source = source
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the level."""
+        return number_in(self.hass.states.get(self._source))

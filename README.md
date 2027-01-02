@@ -42,10 +42,10 @@ cards:
 
 The clock above the first chart sets how much time both charts show. It starts on *This cook*
 during a cook, and another pick is remembered on each device. The arrows above each chart set
-which temperatures it shows: everything, only the readings, a fixed range or, for ambient probes,
-from 10° below the low alarm to 10° above the high one. The cog has the chart's other settings,
-and those that apply to both charts: clock time or time since the start of the cook, and vertical
-lines. It can also hide any of the chart's probes. That changes only the chart, not the alarms, and a
+which temperatures it shows: everything, a fixed range or, for ambient probes,
+from 10° below the low alarm to 10° above the high one. The cog lists
+every probe, to hide any of them in its chart, and then has the settings for both charts, such as clock
+time or time since the start of the cook, and for that chart. That changes only the chart, not the alarms, and a
 hidden probe is shown again once you remove it and add it back.
 
 With only one chart, it is twice as tall on a wide screen. Point at a chart to see the readings at
@@ -62,7 +62,8 @@ wired to a gateway shows the gateway's battery.
 
 The cog above the probes has everything about them: names, battery levels, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
-it too. Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for
+it too. Clear it to get the first name back. Tap a probe's temperature for its history, or its name
+for its device page. Drag a tile to move it; on a touchscreen, hold it for
 a moment first. On a phone, a row above the charts shows all current temperatures.
 
 Each probe's arrow points sideways while the temperature is level, and turns further up or down
@@ -152,6 +153,15 @@ less often than every 30 seconds, the extra time is added.
 If the gateway stops reporting, you get one alert about that instead of one for each probe. The
 same goes for all probes going silent at once when there is no gateway sensor. Cook Manager works
 out how long to wait from how often the gateway reports, or you can enter a time.
+
+### Device pages
+
+Almost every setting of the card is also an entity, on the page of its probe or of Cook Manager itself,
+so automations can change it. Those about the charts are disabled until you enable them. To read what a
+setting does, open it there, then choose ⋮ → *Details*. Names, the order of probes and your own presets
+can only be changed on the card.
+
+A probe's page also shows the battery level of its real device, and *Visit* opens that device's page.
 
 ### Automations
 

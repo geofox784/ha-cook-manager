@@ -82,9 +82,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> bool:
     """Start Cook Manager."""
     registry = er.async_get(hass)
-    old = registry.async_get_entity_id("select", DOMAIN, f"{entry.entry_id}_polling_mode")
-    if old:  # the polling modes of 0.1.0 and 0.1.1
-        registry.async_remove(old)
+    # The polling modes of 0.1.0 and 0.1.1, and a switch that became one of the alert settings
+    for domain, key in (("select", "polling_mode"), ("switch", "almost_done")):
+        if old := registry.async_get_entity_id(domain, DOMAIN, f"{entry.entry_id}_{key}"):
+            registry.async_remove(old)
     demo_probes.update(hass, entry)
     entry.runtime_data = manager = Manager(hass, entry)
     await manager.async_start()

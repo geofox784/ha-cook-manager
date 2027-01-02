@@ -70,6 +70,84 @@
       },
       "dropout_time": {
         "default": "mdi:timer-outline"
+      },
+      "ambient_reminder_every": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "battery_low": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "critical_volume": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "raise_by": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "gateway_after": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "meat_hot": {
+        "default": "mdi:fire"
+      },
+      "ambient_hot": {
+        "default": "mdi:fire"
+      },
+      "cold": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "cold_for": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "silent_end": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "outage_end": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "no_alarm_end": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "rate_window": {
+        "default": "mdi:chart-line-variant"
+      },
+      "max_target": {
+        "default": "mdi:thermometer-high"
+      },
+      "ambient_margin": {
+        "default": "mdi:star-outline"
+      },
+      "chart_time_every": {
+        "default": "mdi:chart-line"
+      },
+      "chart_line_every": {
+        "default": "mdi:chart-line"
+      },
+      "max_temperature": {
+        "default": "mdi:thermometer-alert"
+      },
+      "meat_chart_margin": {
+        "default": "mdi:chart-line"
+      },
+      "meat_chart_low": {
+        "default": "mdi:chart-line"
+      },
+      "meat_chart_high": {
+        "default": "mdi:chart-line"
+      },
+      "meat_chart_step": {
+        "default": "mdi:chart-line"
+      },
+      "ambient_chart_margin": {
+        "default": "mdi:chart-line"
+      },
+      "ambient_chart_low": {
+        "default": "mdi:chart-line"
+      },
+      "ambient_chart_high": {
+        "default": "mdi:chart-line"
+      },
+      "ambient_chart_step": {
+        "default": "mdi:chart-line"
       }
     },
     "sensor": {
@@ -108,14 +186,65 @@
       "reminders": {
         "default": "mdi:bell-ring-outline"
       },
-      "almost_done": {
-        "default": "mdi:thermometer-chevron-up"
-      },
       "phone": {
         "default": "mdi:cellphone-off",
         "state": {
           "on": "mdi:cellphone-message"
         }
+      },
+      "warning_zone": {
+        "default": "mdi:arrow-expand-vertical"
+      },
+      "warn_phones": {
+        "default": "mdi:card-text-outline"
+      },
+      "warn_polling": {
+        "default": "mdi:card-text-outline"
+      },
+      "auto_start": {
+        "default": "mdi:fire"
+      },
+      "start_armed": {
+        "default": "mdi:fire"
+      },
+      "start_meat_hot": {
+        "default": "mdi:fire"
+      },
+      "start_ambient_hot": {
+        "default": "mdi:fire"
+      },
+      "auto_end": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "end_cold": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "end_silent": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "end_outage": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "end_no_alarm": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "show_rate": {
+        "default": "mdi:card-text-outline"
+      },
+      "fine_steps": {
+        "default": "mdi:card-text-outline"
+      },
+      "whole_degrees": {
+        "default": "mdi:card-text-outline"
+      },
+      "show_battery": {
+        "default": "mdi:card-text-outline"
+      },
+      "chart_lines": {
+        "default": "mdi:chart-line"
+      },
+      "charted": {
+        "default": "mdi:chart-line"
       }
     },
     "datetime": {
@@ -126,6 +255,60 @@
     "select": {
       "dropout_alert": {
         "default": "mdi:signal-off"
+      },
+      "alert_meat": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_ambient": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_almost_done": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_hot_no_alarm": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_probe_silent": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_gateway": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_cook_ended": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_cook_resumed": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_mode": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "alert_battery": {
+        "default": "mdi:bell-cog-outline"
+      },
+      "rate_per": {
+        "default": "mdi:card-text-outline"
+      },
+      "layout": {
+        "default": "mdi:card-text-outline"
+      },
+      "chart_time": {
+        "default": "mdi:chart-line"
+      },
+      "meat_chart_range": {
+        "default": "mdi:chart-line"
+      },
+      "ambient_chart_range": {
+        "default": "mdi:chart-line"
+      },
+      "measures": {
+        "default": "mdi:thermometer-probe"
+      },
+      "probe_color": {
+        "default": "mdi:palette"
+      },
+      "limit_alert": {
+        "default": "mdi:bell-cog-outline"
       }
     }
   },

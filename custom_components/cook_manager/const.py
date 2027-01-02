@@ -3,7 +3,7 @@
 from homeassistant.const import Platform
 
 DOMAIN = "cook_manager"
-VERSION = "0.1.12"
+VERSION = "0.1.13"
 SUBENTRY_PROBE = "probe"
 
 PLATFORMS = [

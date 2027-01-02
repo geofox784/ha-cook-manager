@@ -12,16 +12,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import (
-    async_dispatcher_connect,
-    async_dispatcher_send,
-)
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import demo_probes
 from .const import (
     COLORS,
     CONF_COLOR,
-    CONF_FIRST_NAME,
     CONF_LIMIT,
     CONF_LIMIT_ALERT,
     CONF_NOTIFY,
@@ -31,7 +27,7 @@ from .const import (
 )
 from .engine import Role
 from .manager import Manager, phone_services, running_manager
-from .settings import Level, What, from_shown
+from .settings import Level
 
 
 @callback
@@ -113,7 +109,7 @@ def change(
 def change_probe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Change a probe's own settings. Its role, color and limit take a reload."""
+    """Change a probe's own settings."""
     if (manager := _allowed(hass, connection, msg)) is None:
         return
     device = dr.async_get(hass).async_get(msg["device_id"])
@@ -124,28 +120,9 @@ def change_probe(
     if probe_id is None:
         connection.send_error(msg["id"], "invalid", "That isn't a Cook Manager probe")
         return
-    if "charted" in msg:
-        manager.engine.probes[probe_id].charted = msg["charted"]
-        manager.apply()
-        async_dispatcher_send(hass, SIGNAL_SETTINGS)
-    sub = manager.entry.subentries[probe_id]
-    changes: dict[str, Any] = {
-        key: str(msg[key]) for key in (CONF_ROLE, CONF_COLOR, CONF_LIMIT_ALERT) if key in msg
-    }
-    if CONF_LIMIT in msg:
-        limit = msg[CONF_LIMIT]
-        changes[CONF_LIMIT] = None if limit is None else round(
-            from_shown(What.TEMPERATURE, limit, manager.celsius), 1
-        )
-    title = sub.title
-    if CONF_NAME in msg:  # an empty one brings back the first name
-        first = manager.first_name(probe_id)
-        title = msg[CONF_NAME].strip() or first
-        changes[CONF_FIRST_NAME] = first
+    if CONF_NAME in msg:
         dr.async_get(hass).async_update_device(msg["device_id"], name_by_user=None)
-    hass.config_entries.async_update_subentry(
-        manager.entry, sub, title=title, data={**sub.data, **changes}
-    )
+    manager.change_probe(probe_id, msg)
     connection.send_result(msg["id"])
 
 

@@ -11,14 +11,15 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import CONF_LIMIT
 from .engine import Mode, Probe, Role
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry, Manager
-from .settings import LOWEST_TARGET, RULES, What, to_shown
+from .settings import LOWEST_TARGET, RULES, What, limits, to_shown
 
 
 def _set_zone(probe: Probe, side: str, value: float) -> None:
@@ -30,13 +31,6 @@ def _set_delay(probe: Probe, side: str, value: float) -> None:
 
 
 @dataclass(frozen=True, kw_only=True)
-class SettingDescription(NumberEntityDescription):
-    """A setting for all probes that is also an entity. The card's gear has the rest."""
-
-    setting: str
-
-
-@dataclass(frozen=True, kw_only=True)
 class AmbientDescription(NumberEntityDescription):
     """A setting of one ambient alarm."""
 
@@ -45,30 +39,13 @@ class AmbientDescription(NumberEntityDescription):
     set: Callable[[Probe, str, float], None]
 
 
-SETTINGS = (
-    SettingDescription(
-        key="reminder_interval",
-        entity_category=EntityCategory.CONFIG,
-        device_class=NumberDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.MINUTES,
-        native_min_value=1,
-        native_max_value=120,
-        native_step=1,
-        mode=NumberMode.BOX,
-        setting="reminder_every",
-    ),
-    SettingDescription(
-        key="almost_done_degrees",
-        entity_category=EntityCategory.CONFIG,
-        device_class=NumberDeviceClass.TEMPERATURE_DELTA,
-        native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
-        native_min_value=1,
-        native_max_value=100,
-        native_step=1,
-        mode=NumberMode.BOX,
-        setting="almost_degrees",
-    ),
-)
+# These two were entities before the others, under other names
+KEYS = {"reminder_every": "reminder_interval", "almost_degrees": "almost_done_degrees"}
+DEVICE_CLASSES = {
+    What.TIME: NumberDeviceClass.DURATION,
+    What.TEMPERATURE: NumberDeviceClass.TEMPERATURE,
+    What.DIFFERENCE: NumberDeviceClass.TEMPERATURE_DELTA,
+}
 AMBIENT_SETTINGS = tuple(
     description
     for side in ("high", "low")
@@ -108,15 +85,19 @@ async def async_setup_entry(
 ) -> None:
     """Add the entities."""
     manager = entry.runtime_data
-    async_add_entities([MasterTarget(manager, "master_target")])
-    async_add_entities(Setting(manager, d) for d in SETTINGS)
+    async_add_entities([MasterTarget(manager)])
+    async_add_entities(
+        Setting(manager, key) for key, rule in RULES.items()
+        if rule.what in DEVICE_CLASSES or rule.what is What.PERCENT
+    )
     for probe_id, probe in manager.engine.probes.items():
         numbers: list[NumberEntity] = [
-            HighTarget(manager, probe_id, "high_target"),
-            DropoutTime(manager, probe_id, "dropout_time"),
+            HighTarget(manager, probe_id),
+            DropoutTime(manager, probe_id),
+            Limit(manager, probe_id),
         ]
         if probe.role is Role.AMBIENT:
-            numbers.append(LowTarget(manager, probe_id, "low_target"))
+            numbers.append(LowTarget(manager, probe_id))
             numbers += [AmbientSetting(manager, probe_id, d) for d in AMBIENT_SETTINGS]
         async_add_entities(numbers, config_subentry_id=probe_id)
 
@@ -137,6 +118,11 @@ class _Target(CookEntity, NumberEntity):
 class MasterTarget(_Target):
     """A target for every food probe."""
 
+    def __init__(self, manager: Manager) -> None:
+        """Set the ids."""
+        super().__init__(manager, "master_target")
+        self.explain("master_target")
+
     @property
     def native_value(self) -> float:
         """Return the target."""
@@ -150,6 +136,11 @@ class MasterTarget(_Target):
 
 class HighTarget(ProbeEntity, _Target):
     """The high alarm's temperature."""
+
+    def __init__(self, manager: Manager, probe_id: str) -> None:
+        """Set the ids."""
+        super().__init__(manager, probe_id, "high_target")
+        self.explain("high_target")
 
     @property
     def native_value(self) -> float:
@@ -166,6 +157,11 @@ class HighTarget(ProbeEntity, _Target):
 class LowTarget(ProbeEntity, _Target):
     """The low alarm's temperature."""
 
+    def __init__(self, manager: Manager, probe_id: str) -> None:
+        """Set the ids."""
+        super().__init__(manager, probe_id, "low_target")
+        self.explain("low_target")
+
     @property
     def native_value(self) -> float:
         """Return the target."""
@@ -179,28 +175,93 @@ class LowTarget(ProbeEntity, _Target):
 
 
 class Setting(CookEntity, NumberEntity):
-    """One setting for all probes."""
+    """One setting for all probes, in the user's own unit.
 
-    entity_description: SettingDescription
+    A number can't be empty, so 0 stands for automatic, except where that is a temperature.
+    """
 
-    def __init__(self, manager: Manager, desc: SettingDescription) -> None:
-        """Remember the description."""
-        super().__init__(manager, desc.key)
-        self.entity_description = desc
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, manager: Manager, key: str) -> None:
+        """Take everything from the setting's rule."""
+        super().__init__(manager, KEYS.get(key, key))
+        self._key = key
+        self._rule = rule = RULES[key]
+        self._zero = rule.empty and rule.what is not What.TEMPERATURE
+        self._attr_device_class = DEVICE_CLASSES.get(rule.what)
+        self._attr_entity_registry_enabled_default = "chart" not in key
+        self.explain(
+            key, "" if not rule.empty else "Here, 0 means automatic." if self._zero
+            else "Here, it's unknown while it's automatic. Only the card can make it that again.",
+        )
 
     @property
-    def native_value(self) -> float:
+    def _degrees(self) -> bool:
+        return self._rule.what in (What.TEMPERATURE, What.DIFFERENCE)
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        """Return the unit."""
+        if self._degrees:
+            return self.hass.config.units.temperature_unit
+        return UnitOfTime.MINUTES if self._rule.what is What.TIME else PERCENTAGE
+
+    @property
+    def native_min_value(self) -> float:
+        """Return the lowest value."""
+        return 0 if self._zero else limits(self._rule, self.manager.celsius)[0]
+
+    @property
+    def native_max_value(self) -> float:
+        """Return the highest value."""
+        return limits(self._rule, self.manager.celsius)[1]
+
+    @property
+    def native_step(self) -> float:
+        """Return the step. The usual values aren't whole numbers in Celsius."""
+        return 0.1 if self._degrees and self.manager.celsius else self._rule.step
+
+    @property
+    def native_value(self) -> float | None:
         """Return the setting."""
-        key = self.entity_description.setting
-        return to_shown(RULES[key].what, getattr(self.engine.settings, key), celsius=False)
+        value = getattr(self.engine.settings, self._key)
+        if value is None:
+            return 0 if self._zero else None
+        return to_shown(self._rule.what, value, self.manager.celsius)
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the setting."""
-        key = self.entity_description.setting
-        self.manager.change_settings(
-            {key: to_shown(RULES[key].what, value, self.manager.celsius)
-             if RULES[key].what is not What.TIME else value}
-        )
+        self.change_settings({self._key: None if self._zero and not value else value})
+
+
+class Limit(ProbeEntity, NumberEntity):
+    """The most that the probe itself can take, or 0 for no limit."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_min_value = 0
+    _attr_native_max_value = 2000
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, manager: Manager, probe_id: str) -> None:
+        """Set the ids."""
+        super().__init__(manager, probe_id, "max_temperature")
+        self.explain("limit", "Here, 0 means none.")
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        """Return the unit."""
+        return self.hass.config.units.temperature_unit
+
+    @property
+    def native_value(self) -> float:
+        """Return the limit."""
+        return to_shown(What.TEMPERATURE, self.probe.limit, self.manager.celsius) or 0
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the limit."""
+        self.manager.change_probe(self.probe_id, {CONF_LIMIT: value or None})
 
 
 class AmbientSetting(ProbeEntity, NumberEntity):
@@ -212,6 +273,7 @@ class AmbientSetting(ProbeEntity, NumberEntity):
         """Remember the description."""
         super().__init__(manager, probe_id, desc.key)
         self.entity_description = desc
+        self.explain(desc.key)
 
     @property
     def native_value(self) -> float:
@@ -234,6 +296,11 @@ class DropoutTime(ProbeEntity, NumberEntity):
     _attr_native_max_value = 120
     _attr_native_step = 0.25
     _attr_mode = NumberMode.BOX
+
+    def __init__(self, manager: Manager, probe_id: str) -> None:
+        """Set the ids."""
+        super().__init__(manager, probe_id, "dropout_time")
+        self.explain("dropout_time")
 
     @property
     def native_value(self) -> float:

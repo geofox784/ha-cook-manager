@@ -73,7 +73,7 @@ async def ai(kitchen):
 async def test_only_what_is_exposed_is_offered(ai):
     assert await ai.tools() == {}
     assert "Cook Manager" not in (await ai.api()).api_prompt
-    ai.expose("sensor.red_rate_of_rise")
+    ai.expose("sensor.red_rate_of_rise_per_hour")
     assert set(await ai.tools()) == {"get_status"}
     assert "Cook Manager" in (await ai.api()).api_prompt
     assert [p["name"] for p in (await ai.call("get_status")).data["probes"]] == ["Red"]
