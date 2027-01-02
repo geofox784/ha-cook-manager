@@ -105,7 +105,7 @@ ACTIVE = "binary_sensor.cook_manager_cook_active"
 async def test_alarm_starts_cook_and_notifies(kitchen):
     k = kitchen
     assert k.state(ACTIVE) == "off"
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     assert k.state(ACTIVE) == "on" and k.state("switch.red_high_alarm") == "on"
     await k.run(5, red=135)
     await k.run(4, red=151)
@@ -117,7 +117,7 @@ async def test_alarm_starts_cook_and_notifies(kitchen):
     await k.tap("End cook")
     assert k.state(ACTIVE) == "off"
     assert k.state("switch.red_high_alarm") == "off"
-    assert k.state("number.red_high_target") == "150.0"
+    assert k.state("number.red_high_alarm_temperature") == "150.0"
     assert k.state("binary_sensor.red_high_alarm_triggered") == "off"
     assert len(k.phone) == 2  # the other phones' copies are cleared
     assert k.phone[1].data == {
@@ -126,17 +126,18 @@ async def test_alarm_starts_cook_and_notifies(kitchen):
 
 async def test_alert_buttons(kitchen):
     k = kitchen
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     await k.run(1, red=135)
     await k.run(1, red=157)
     assert [a["title"] for a in k.phone[0].data["data"]["actions"]] == [
         "End cook", "+5 °F", "Disarm this alarm"]
     old = k.phone[0].data["data"]["actions"][1]["action"]
     await k.tap("+5 °F")
-    assert k.state("number.red_high_target") == "155.0" and k.titles == ["Red is at 157°F"] * 2
+    assert k.state("number.red_high_alarm_temperature") == "155.0"
+    assert k.titles == ["Red is at 157°F"] * 2
     k.hass.bus.async_fire("mobile_app_notification_action", {"action": old})  # another phone
     await k.hass.async_block_till_done()
-    assert k.state("number.red_high_target") == "155.0"
+    assert k.state("number.red_high_alarm_temperature") == "155.0"
     await k.run(5, red=157)
     assert k.phone[-1].data["message"] == "Reminder: it reached its 155°F target."
     await k.tap("Disarm this alarm")
@@ -146,7 +147,7 @@ async def test_alert_buttons(kitchen):
 
 async def test_pit_alert(kitchen):
     k = kitchen
-    await k.do("set_value", "number.pit_high_target", value=300)
+    await k.do("set_value", "number.pit_high_alarm_temperature", value=300)
     await k.do("set_value", "number.pit_high_alarm_warning_zone_time", value=2)
     await k.run(1, pit=250)
     await k.run(3, pit=290)
@@ -160,7 +161,7 @@ async def test_pit_alert(kitchen):
         "It reached its high limit of 300°F, and has been too hot for 3 min.")
     await k.run(1, pit=260)
     assert k.state("binary_sensor.pit_high_alarm_triggered") == "off"
-    await k.do("set_value", "number.pit_low_target", value=200)
+    await k.do("set_value", "number.pit_low_alarm_temperature", value=200)
     await k.run(1, pit=190)
     assert k.phone[-1].data["message"] == "It dropped to its low limit of 200°F."
     await k.tap("Disarm this alarm")
@@ -177,7 +178,7 @@ async def test_one_failing_phone_does_not_stop_the_others(kitchen):
     k.hass.config_entries.async_update_entry(k.entry, options={
         **k.entry.options, "notify": ["mobile_app_gone", "mobile_app_broken", "mobile_app_test"]})
     await k.hass.async_block_till_done()
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     await k.run(1, red=151)
     assert k.titles == ["Red is at 151°F"]
 
@@ -196,7 +197,7 @@ async def test_real_docked_probe_is_not_current(kitchen):
 async def test_critical_alerts_are_optional(kitchen):
     k = kitchen
     await k.do("turn_on", "switch.cook_manager_critical_food_and_ambient_alarms")
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     await k.run(2, red=135)
     await k.run(2, red=151)
     assert k.phone[0].data["data"]["push"]["sound"]["critical"] == 1
@@ -222,7 +223,7 @@ async def test_no_alarm_prompt_and_its_buttons(kitchen):
         assert k.state("switch.red_high_alarm") == "off"
     await k.tap("Set high alarm", reply_text=" 195.5 °F")
     assert k.state(ACTIVE) == "on" and k.state("switch.red_high_alarm") == "on"
-    assert k.state("number.red_high_target") == "195.5"
+    assert k.state("number.red_high_alarm_temperature") == "195.5"
 
 
 async def test_unavailable_blip_is_harmless(kitchen):
@@ -270,8 +271,8 @@ async def test_cook_comes_back_after_a_reload(kitchen):
 
 async def test_ending_from_one_alert_offers_undo(kitchen):
     k = kitchen
-    await k.do("set_value", "number.red_high_target", value=150)
-    await k.do("set_value", "number.pit_high_target", value=275)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
+    await k.do("set_value", "number.pit_high_alarm_temperature", value=275)
     await k.run(1, red=151, pit=250)
     await k.tap("End cook")
     assert k.titles == ["Red is at 151°F", "Cook ended"]
@@ -410,7 +411,7 @@ async def test_slow_polling_is_not_called_silence(kitchen):
 
 async def test_celsius_source(kitchen):
     k = kitchen
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     k.temp(RED, 55, unit="°C")
     await k.run(1)
     k.temp(RED, 55, unit="°C")
@@ -427,9 +428,9 @@ async def test_set_target_on_chosen_probes(kitchen):
     red = next(d for d in devices if d.name == "Red")
     await k.hass.services.async_call(
         DOMAIN, "set_target", {"device_id": [red.id], "temperature": 165}, blocking=True)
-    assert k.state("number.red_high_target") == "165.0"
+    assert k.state("number.red_high_alarm_temperature") == "165.0"
     assert k.state("switch.red_high_alarm") == "on"
-    assert k.state("number.pit_high_target") == "300.0"
+    assert k.state("number.pit_high_alarm_temperature") == "300.0"
 
 
 async def test_missing_source_is_reported(kitchen):
@@ -627,8 +628,8 @@ async def test_card_reads_and_changes_settings(kitchen, card):
     assert card.value("alert_meat") == "critical"
     assert k.state("switch.cook_manager_critical_food_and_ambient_alarms") == "off"  # ambient
     assert float(k.state("number.cook_manager_reminders_food_every")) == 7
-    assert k.hass.states.get("number.red_high_target").attributes["max"] == 900
-    await k.do("set_value", "number.red_high_target", value=150)
+    assert k.hass.states.get("number.red_high_alarm_temperature").attributes["max"] == 900
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     await k.run(1, red=151)
     data = k.phone[0].data["data"]
     assert data["push"]["sound"]["volume"] == 0.5 and data["actions"][1]["title"] == "+2 °F"
@@ -661,7 +662,7 @@ async def test_alerts_that_are_off_are_not_sent(kitchen, card):
         "alert_almost_done": "off", "alert_cook_ended": "off", "alert_hot_no_alarm": "off"})
     await k.run(1, red=120)
     assert k.titles == []
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     await k.run(1, red=145)
     await k.do("turn_off", "switch.red_high_alarm")
     await k.run(3, red=145)
@@ -673,7 +674,7 @@ async def test_phone_switches(kitchen):
     k = kitchen
     phone = "switch.cook_manager_alerts_to_test"
     assert k.state(phone) == "on"
-    await k.do("set_value", "number.red_high_target", value=150)
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
     await k.run(1, red=151)
     assert len(k.titles) == 1
     await k.do("turn_off", phone)
@@ -770,15 +771,16 @@ def test_the_card_explains_every_setting():
 async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
     k = kitchen
     registry = er.async_get(k.hass)
-    await k.do("set_value", "number.pit_high_target", value=250)
+    await k.do("set_value", "number.pit_high_alarm_temperature", value=250)
     await k.do("set_value", "number.pit_low_alarm_warning_zone", value=40)
     pit = next(i for i, p in card.settings[-1]["probes"].items() if p["role"] == "ambient")
     assert (await card.ask("probe/change", device_id=pit, role="meat", color="teal"))["success"]
     await k.hass.async_block_till_done()
     assert k.state(ACTIVE) == "on" and k.state("switch.pit_high_alarm") == "on"
     assert k.hass.states.get("sensor.pit_rate_of_rise_per_hour").attributes["color"] == "teal"
-    low = ("switch.pit_low_alarm", "number.pit_low_target", "number.pit_low_alarm_warning_zone",
-           "number.pit_high_alarm_warning_zone_time", "binary_sensor.pit_low_alarm_triggered")
+    low = ("switch.pit_low_alarm", "number.pit_low_alarm_temperature",
+           "number.pit_low_alarm_warning_zone", "number.pit_high_alarm_warning_zone_time",
+           "binary_sensor.pit_low_alarm_triggered")
     assert not any(registry.async_get(e) for e in low)
     assert (await card.ask("probe/change", device_id=pit, role="ambient"))["success"]
     await k.hass.async_block_till_done()
@@ -790,8 +792,8 @@ async def test_probe_can_be_switched_between_food_and_air(kitchen, card):
 async def test_probe_can_be_renamed_without_a_reload(kitchen, card):
     k = kitchen
     manager = k.entry.runtime_data
-    await k.do("set_value", "number.red_high_target", value=150)
-    red = er.async_get(k.hass).async_get("number.red_high_target").device_id
+    await k.do("set_value", "number.red_high_alarm_temperature", value=150)
+    red = er.async_get(k.hass).async_get("number.red_high_alarm_temperature").device_id
     registry = dr.async_get(k.hass)
     registry.async_update_device(red, name_by_user="Probe 1")
     for name, now in (("  Chicken ", "Chicken"), ("Burger", "Burger")):
@@ -839,20 +841,20 @@ async def test_a_silent_probe_says_when_it_was_last_seen(kitchen):
 
 async def test_high_alarm_stays_above_the_low_one(kitchen):
     k = kitchen
-    await k.do("set_value", "number.pit_low_target", value=225)
+    await k.do("set_value", "number.pit_low_alarm_temperature", value=225)
     for value in (225, 150):
         with pytest.raises(ServiceValidationError, match="above the low alarm"):
-            await k.do("set_value", "number.pit_high_target", value=value)
+            await k.do("set_value", "number.pit_high_alarm_temperature", value=value)
     assert k.state("switch.pit_high_alarm") == "off"
-    device = er.async_get(k.hass).async_get("number.pit_high_target").device_id
+    device = er.async_get(k.hass).async_get("number.pit_high_alarm_temperature").device_id
     with pytest.raises(ServiceValidationError):
         await k.hass.services.async_call(
             DOMAIN, "set_target", {"device_id": device, "temperature": 200}, blocking=True)
-    await k.do("set_value", "number.pit_high_target", value=300)
+    await k.do("set_value", "number.pit_high_alarm_temperature", value=300)
     with pytest.raises(ServiceValidationError):
-        await k.do("set_value", "number.pit_low_target", value=300)
+        await k.do("set_value", "number.pit_low_alarm_temperature", value=300)
     await k.do("turn_off", "switch.pit_low_alarm")  # then it isn't in the way
-    await k.do("set_value", "number.pit_high_target", value=200)
+    await k.do("set_value", "number.pit_high_alarm_temperature", value=200)
     with pytest.raises(ServiceValidationError):
         await k.do("turn_on", "switch.pit_low_alarm")
 
@@ -901,7 +903,7 @@ async def test_demo_probes_come_and_go(kitchen, card):
     assert k.state(ACTIVE) == "off" and k.titles == []
     tests = [i for i, s in k.entry.subentries.items() if s.data.get("demo")]
     assert not {i for _, i in ir.async_get(k.hass).issues} & {f"missing_{i}" for i in tests}
-    await k.do("set_value", "number.demo_chicken_high_target", value=100)
+    await k.do("set_value", "number.demo_chicken_high_alarm_temperature", value=100)
     assert k.state("binary_sensor.demo_chicken_high_alarm_triggered") == "on" and k.titles == []
     await k.do("press", "button.cook_manager_cook_end")
     demo_probes.remove(k.hass, k.entry)

@@ -330,21 +330,23 @@ PROBE: dict[str, tuple[str, str]] = {
     ),
     "high_alarm": (
         "High alarm",
-        "Whether the alarm is armed. It goes off when the reading reaches the high "
-        "target.",
+        "Whether the high alarm is armed. It goes off when the reading rises to the high "
+        "alarm's temperature.",
     ),
     "high_target": (
-        "High target",
-        "The temperature of the high alarm. Changing it arms the alarm.",
+        "High alarm temperature",
+        "The temperature that the high alarm goes off at, also called its target. Changing "
+        "it arms the alarm.",
     ),
     "low_alarm": (
         "Low alarm",
-        "Whether the alarm is armed. It goes off when the reading falls to the low "
-        "target, once it has been above the warning zone.",
+        "Whether the low alarm is armed. It goes off when the reading falls to the low "
+        "alarm's temperature, once it has been above the warning zone.",
     ),
     "low_target": (
-        "Low target",
-        "The temperature of the low alarm. Changing it arms the alarm.",
+        "Low alarm temperature",
+        "The temperature that the low alarm goes off at, also called its target. Changing "
+        "it arms the alarm.",
     ),
     "charted": (
         "Show in chart",

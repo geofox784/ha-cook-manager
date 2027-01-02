@@ -179,7 +179,7 @@ under **Settings → Voice assistants → Expose**:
 | To let it | Expose |
 |---|---|
 | See a probe and the cook | any Cook Manager entity of that probe |
-| Set, arm or disarm a probe's alarm | its *High alarm* or *High target*, and for the low alarm *Low alarm* or *Low target* |
+| Set, arm or disarm a probe's alarm | its *High alarm* or *High alarm temperature*, and for the low alarm *Low alarm* or *Low alarm temperature* |
 | Start a cook | *Cook: start* |
 | End a cook, and undo that | *Cook: end* |
 
