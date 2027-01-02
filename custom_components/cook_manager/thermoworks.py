@@ -53,6 +53,16 @@ def is_rfx_meat(hass: HomeAssistant, entity_id: str) -> bool:
     return _model(hass, er.async_get(hass).async_get(entity_id)) == RFX_MEAT
 
 
+def product(device: dr.DeviceEntry) -> str:
+    """Return what a device of any brand is, such as ThermoWorks RFX MEAT."""
+    maker, model = device.manufacturer or "", device.model or ""
+    if maker == "ThermoWorks":
+        model = model.upper()  # it's all lowercase there
+    if maker and model.lower().startswith(maker.lower()):
+        maker = ""
+    return f"{maker} {model}".strip() or device.name_by_user or device.name or ""
+
+
 def rated_limit(hass: HomeAssistant, entity_id: str) -> float | None:
     """Return the most a probe can take in °F, if that's known."""
     return RFX_MEAT_LIMIT if is_rfx_meat(hass, entity_id) else None

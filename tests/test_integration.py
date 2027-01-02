@@ -1055,7 +1055,8 @@ async def test_probe_page_has_the_battery_and_a_link_to_the_real_device(kitchen)
     other = MockConfigEntry(domain="other")
     other.add_to_hass(k.hass)
     device = dr.async_get(k.hass).async_get_or_create(
-        config_entry_id=other.entry_id, identifiers={("other", "red")})
+        config_entry_id=other.entry_id, identifiers={("other", "red")},
+        manufacturer="ThermoWorks", model="rfx meat")
     registry = er.async_get(k.hass)
     k.hass.states.async_remove(RED)
     for kind, name in (("temperature", "red_temp"), ("battery", "red_battery")):
@@ -1072,3 +1073,4 @@ async def test_probe_page_has_the_battery_and_a_link_to_the_real_device(kitchen)
     red, pit = (dr.async_get(k.hass).async_get(one) for one in ids)
     assert red.configuration_url == f"homeassistant://config/devices/device/{device.id}"
     assert pit.configuration_url is None
+    assert (red.model, pit.model) == ("Probe, reads from ThermoWorks RFX MEAT", "Probe")

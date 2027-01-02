@@ -99,7 +99,9 @@ dialog[open] { display: flex; flex-direction: column; }
 .sheet > details[open] > summary::after { transform: rotate(180deg); }
 .group { padding-bottom: 12px; }
 .group h4 { margin: 12px 0 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-.group > p { margin: 0 0 4px; font-size: 14px; color: var(--secondary-text-color); }
+/* What's under a heading is set in from it */
+details .group > :not(h4), .sheet h4 ~ :not(h4) { margin-left: 16px; }
+.group > p { margin-block: 0 4px; font-size: 14px; color: var(--secondary-text-color); }
 .set { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-height: 52px; font-size: 14px; }
 .set .label { flex: 1 1 110px; min-width: 0; }
 .set .value { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -128,7 +130,8 @@ dialog[open] { display: flex; flex-direction: column; }
 .small .own { scroll-margin-top: 64px; }
 .small .quiet { font-size: 14px; color: var(--secondary-text-color); }
 .small .sheet { padding-top: 12px; }
-.small p { margin: 0 0 8px; }
+.small .set .label { flex-basis: 90px; }
+.small p { margin-block: 0 8px; }
 .small h4 { margin: 0; font-size: 14px; }
 .small .set + h4 { margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--divider-color); }
 @media (max-width: 600px) { dialog:not(.small) { width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
@@ -141,6 +144,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
 .row .name { flex: 1 1 72px; }
 .row select { flex: 1 1 0; min-width: 0; max-width: 340px; }
+.row .about { flex: 1 1 72px; }
 .pair { flex-wrap: nowrap; }
 .pair .name { flex: 0 0 auto; width: 30%; max-width: 160px; }
 .row label { flex: none; width: 96px; }
@@ -605,7 +609,7 @@ class CookManagerCard extends HTMLElement {
         ...Object.values(MODES).map((m) => el("tr", {}, ...m.map((v) => el("td", {}, v))))),
       "Choose the mode that the probe is set to in the ThermoWorks app. A probe also reports sooner when its temperature changes. To allow failed reports, use Custom with a longer time. Only probes with an armed alarm alert.");
     return el("div", { className: "rows drop", hidden: !rows.length },
-      el("div", { className: "row" }, "Alert when a probe stops reporting (when an alarm is set)", this._infoButton("dropout alerts", tip), tip), ...rows);
+      el("div", { className: "row" }, el("span", { className: "about" }, "Alert when a probe stops reporting (when an alarm is set)"), this._infoButton("dropout alerts", tip), tip), ...rows);
   }
   _infoButton(about, tip) {
     // Placed by hand over everything else, so that it never changes how far the page scrolls
