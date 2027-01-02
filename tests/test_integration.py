@@ -1,5 +1,6 @@
 """Cook Manager inside Home Assistant."""
 
+import json
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -27,6 +28,9 @@ from custom_components.cook_manager.settings import RULES
 
 RED, PIT = "sensor.red_temp", "sensor.pit_temp"
 GATEWAY, POLL = "sensor.gw_seen", "input_number.poll"
+ROOT = Path("custom_components/cook_manager")
+CARD = (ROOT / "www/cook-manager-card.js").read_text()
+MANIFEST = json.loads((ROOT / "manifest.json").read_text())
 
 
 class Kitchen:
@@ -754,9 +758,13 @@ async def test_only_people_with_control_can_change_settings(kitchen, card, hass_
     assert refused["error"]["code"] == "unauthorized"
 
 
+async def test_card_can_tell_that_it_is_old(card):
+    version = re.search(r'const VERSION = "(.+?)"', CARD)[1]
+    assert card.settings[-1]["version"] == version == MANIFEST["version"]
+
+
 def test_the_card_explains_every_setting():
-    source = Path("custom_components/cook_manager/www/cook-manager-card.js").read_text()
-    rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", source))))
+    rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", CARD))))
     charts = {key for key in RULES if "chart_" in key}
     shared = {key for key in charts if key.startswith("chart_")}
     lists = {"presets", "ambient_presets", "probe_order"}
@@ -764,7 +772,7 @@ def test_the_card_explains_every_setting():
     assert set(texts.SETTINGS) == rows | shared
     assert set(texts.CHART) == {key.split("_chart_")[1] for key in charts - shared}
     for name, keys in (("CHART_KEYS", set(texts.CHART)), ("CHARTS_KEYS", shared)):
-        line = re.search(rf"const {name} = \[(.*)\];", source)[1]
+        line = re.search(rf"const {name} = \[(.*)\];", CARD)[1]
         assert set(re.findall(r'"(\w+)"', line)) == keys
 
 

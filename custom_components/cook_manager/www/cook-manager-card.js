@@ -1,4 +1,5 @@
 /* Cook Manager card. No dependencies, no build step. One layout that adapts to its own width. */
+const VERSION = "0.1.15"; // keep in step with const.py
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
 const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--cook-manager-black)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
 const STORE = "cook-manager-card-times";
@@ -26,6 +27,10 @@ const CHARTED_HELP = "Hiding a probe only takes its line and its alarms' lines o
 const LEVELS = ["off", "regular", "critical"];
 const CHOICES = { off: "Off", regular: "Regular", critical: "Critical", hour: "Hour", minute: "Minute", meat: "Food", ambient: "Ambient", fit: "Fit all", alarms: "Near alarms", fixed: "Fixed range", clock: "Clock time", elapsed: "Time since start", above: "Above the probes", beside: "Beside the probes" };
 const NS = "http://www.w3.org/2000/svg";
+
+/* Whether version a comes before b. After an update is downloaded and before Home Assistant
+   restarts, the card is the newer one, and refreshing wouldn't help. */
+const older = (a, b) => a.localeCompare(b, "en", { numeric: true }) < 0;
 
 const el = (tag, props = {}, ...kids) => {
   const node = document.createElement(tag);
@@ -78,6 +83,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--primary-col
 .notes { display: grid; gap: 8px; }
 .note > span { flex: 1 1 200px; padding: 6px 0; }
 .note .bad { flex: 1 1 100%; color: var(--error-color); }
+.note .acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .note .gear { margin-right: -10px; }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0 14px; border: 1px solid var(--error-color); border-radius: 12px; font-size: 14px; min-height: 44px; }
 .presets { cursor: pointer; }
@@ -405,6 +411,7 @@ class CookManagerCard extends HTMLElement {
     ui.gear = el("button", { className: "gear", ariaLabel: "Settings", title: "Settings", onclick: () => this._open(ui.settings) }, icon("cog"));
     ui.swap = el("button", { className: "gear swap", onclick: () => this._change({ layout: this._setting("layout") === "beside" ? "above" : "beside" }, ui.bad) }, el("ha-icon"));
     ui.bad = el("div", { className: "bad", hidden: true });
+    ui.old = this._note(null, "Refresh", () => this._refresh());
     ui.noPhone = this._note("warn_phones", "Open settings", () => this._open(ui.settings));
     ui.polling = this._note("warn_polling", "Set to 30 seconds", () => this._call(this._settings.polling.entity_id, "set_value", { value: this._settings.polling.expected }, ui.polling.bad));
     ui.gateway = this._note();
@@ -456,7 +463,7 @@ class CookManagerCard extends HTMLElement {
     this._buildSettings();
     this._buildSetup(probes);
     root.replaceChildren(el("style", { textContent: CSS }), el("ha-card", {},
-      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.swap, ui.gear, ui.edit, ui.bad), ui.notes = el("div", { className: "notes" }, ui.gateway.node, ui.noPhone.node, ui.polling.node),
+      el("div", { className: "head" }, el("div", { className: "status" }, ui.title, el("div", { className: "sub" }, ui.sub, ui.change)), ui.undo, ui.main, ui.swap, ui.gear, ui.edit, ui.bad), ui.notes = el("div", { className: "notes" }, ui.old.node, ui.gateway.node, ui.noPhone.node, ui.polling.node),
       ui.body = el("div", { className: "body" },
         ui.charts = el("div", { className: "charts" }, ui.now, ...charts),
         el("div", { className: "side" },
@@ -475,11 +482,18 @@ class CookManagerCard extends HTMLElement {
   }
 
   /* A line at the top of the card. Its × turns off the setting that shows it. */
+  /* Home Assistant keeps a copy of its page in the browser, which names the old card. A normal
+     refresh shows that copy once more, so remove it first. */
+  async _refresh() {
+    try { for (const name of await caches.keys()) await (await caches.open(name)).delete("/", { ignoreSearch: true }); } catch { /* no copies without HTTPS */ }
+    location.reload();
+  }
+
   _note(key, action, act) {
     const text = el("span"), bad = el("div", { className: "bad", hidden: true });
     const open = action && el("button", { className: "link", textContent: action, onclick: act });
     const close = key && el("button", { className: "gear", ariaLabel: "Don't show this warning", title: "Don't show this warning. It's under Alerts in Settings.", onclick: () => this._change({ [key]: false }, bad) }, icon("close"));
-    return { node: el("div", { className: "note", hidden: true }, text, open, close, bad), text, bad, open, close };
+    return { node: el("div", { className: "note", hidden: true }, text, (open || close) && el("div", { className: "acts" }, open, close), bad), text, bad, open, close };
   }
 
   _buildProbe(p) {
@@ -1117,6 +1131,10 @@ class CookManagerCard extends HTMLElement {
     ui.gatewayLink.toggleAttribute("href", !!device);
     if (device) ui.gatewayLink.href = `/config/devices/device/${device}`;
     ui.none.node.hidden = probes.length > 0;
+    const installed = this._settings?.version;
+    ui.old.node.hidden = !installed || !older(VERSION, installed);
+    setText(ui.old.text, `Cook Manager was updated to ${installed}, but this page still runs ${VERSION}. Press Refresh, or ${!matchMedia("(hover: hover)").matches
+      ? "close the app and open it again" : `${/Mac/.test(navigator.platform) ? "Cmd" : "Ctrl"} + Shift + R`}.`);
     setText(ui.none.text, "No probes yet. Add yours with Add probe, in Settings, Devices & services, Cook Manager. Or try this card with made-up ones, which take a moment to load.");
     ui.none.open.hidden = this._settings?.demo_probes == null;
     ui.change.hidden = !active || !start;
