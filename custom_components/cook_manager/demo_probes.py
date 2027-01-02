@@ -10,7 +10,7 @@ from math import pi, sin
 from types import MappingProxyType
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry, ConfigSubentryData
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
@@ -40,22 +40,32 @@ PROBES = (
 )
 
 
+def describe(used: list[str]) -> list[ConfigSubentryData]:
+    """Return the setup of each demo probe, in the colors used least."""
+    used = [*used]
+    probes = []
+    for number, (name, role, *_) in enumerate(PROBES, 1):
+        entity_id = f"sensor.cook_manager_demo_probe_{number}"
+        used.append(min(COLORS, key=used.count))
+        probes.append(ConfigSubentryData(
+            data={
+                CONF_TEMPERATURE: entity_id, CONF_ROLE: role.value, CONF_LIMIT: None,
+                CONF_COLOR: used[-1], CONF_DEMO: number,
+            },
+            subentry_type=SUBENTRY_PROBE, title=name, unique_id=entity_id,
+        ))
+    return probes
+
+
 @callback
 def add(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Add the demo probes that aren't there yet."""
-    for number, (name, role, *_) in enumerate(PROBES, 1):
-        entity_id = f"sensor.cook_manager_demo_probe_{number}"
-        probes = entry.subentries.values()
-        if any(s.data.get(CONF_TEMPERATURE) == entity_id for s in probes):
-            continue
-        used = [s.data[CONF_COLOR] for s in probes]
-        hass.config_entries.async_add_subentry(entry, ConfigSubentry(
-            data=MappingProxyType({
-                CONF_TEMPERATURE: entity_id, CONF_ROLE: role.value, CONF_LIMIT: None,
-                CONF_COLOR: min(COLORS, key=used.count), CONF_DEMO: number,
-            }),
-            subentry_type=SUBENTRY_PROBE, title=name, unique_id=entity_id,
-        ))
+    there = [s.data for s in entry.subentries.values()]
+    for probe in describe([data[CONF_COLOR] for data in there]):
+        if probe["data"][CONF_TEMPERATURE] not in [data[CONF_TEMPERATURE] for data in there]:
+            hass.config_entries.async_add_subentry(
+                entry, ConfigSubentry(**{**probe, "data": MappingProxyType(probe["data"])})
+            )
 
 
 @callback

@@ -6,12 +6,14 @@
         "description": "ThermoWorks probes are filled in if they were found. You can change names, colors and roles afterwards.",
         "data": {
           "probes": "Probes",
+          "demo_probes": "Show 5 demo probes",
           "notify": "Phones to notify",
           "gateway_last_seen": "Gateway last seen (optional)",
           "polling_interval_entity": "Polling interval (optional)"
         },
         "data_description": {
-          "probes": "Choose one temperature sensor for each probe.",
+          "probes": "Choose one temperature sensor for each probe. You can also add probes later.",
+          "demo_probes": "Made-up probes, to try Cook Manager before you set up your own. They take a moment to load. Turn them off at any time in the settings of the card.",
           "gateway_last_seen": "Optional. It's used to tell a gateway outage from a probe that was put away. Leave it empty if your probes don't have a gateway.",
           "polling_interval_entity": "Optional. The number that controls how often the source fetches readings, which lets Cook Manager warn you if it's too slow or too fast. For ThermoWorks Cloud it's called Scan interval. Leave it empty if your probes don't have one."
         }

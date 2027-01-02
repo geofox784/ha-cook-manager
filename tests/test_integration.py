@@ -972,3 +972,20 @@ async def test_card_gets_the_countdown_and_the_gateway_device(hass, freezer):
     assert 120 <= (until - dt_util.utcnow()).total_seconds() <= 180
     await k.run(4, pit=290)
     assert k.state(sensor) == "on" and "zone_until" not in hass.states.get(sensor).attributes
+
+
+async def test_first_setup_offers_demo_probes(hass):
+    hass.states.async_set(RED, "70", {"device_class": "temperature", "unit_of_measurement": "°F"})
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    offer = next(k for k in r["data_schema"].schema if k == "demo_probes")
+    assert offer.default() is False
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"probes": [RED], "demo_probes": True, "notify": []})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"limit_alert": "off"})
+    await hass.async_block_till_done()
+    subs = r["result"].subentries.values()
+    assert [bool(s.data.get("demo")) for s in subs] == [False] + [True] * 5
+    assert len({s.data["color"] for s in subs}) == 6 and "demo_probes" not in r["result"].options
+    assert hass.states.get("sensor.cook_manager_demo_probe_1") is not None
+    demo_probes.add(hass, r["result"])  # they're all there already
+    assert len(r["result"].subentries) == 6

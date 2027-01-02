@@ -196,7 +196,7 @@ data:
 
 ### Demo probes
 
-*Demo probes* in the settings adds five made-up probes, to try the card before you set up your own or
+*Show 5 demo probes*, in the first setup or later in the card's settings, adds made-up probes, to try the card before you set up your own or
 to see how it works with more of them. They don't alert phones unless you turn that on, don't start a
 cook until you arm one of their alarms, and don't keep a cook with real probes from ending. Turning
 them off removes them.
