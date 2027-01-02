@@ -7,11 +7,13 @@ const STORE = "cook-manager-card-times";
 const MODES = { rfx_1: ["1°", "30 s", "75 s", "0"], rfx_1_5: ["1.5°", "60 s", "2 min", "0"], rfx_3: ["3°", "3 min", "4 min", "0"], custom: ["Custom", "", "Your choice", ""] };
 /* Settings that do nothing, and are hidden, unless these are on. */
 const NEEDS = {
-  start_armed: ["auto_start"], start_meat_hot: ["auto_start"], start_ambient_hot: ["auto_start"], ambient_hot: ["auto_start", "start_ambient_hot"],
+  start_armed: ["auto_start"], start_meat_hot: ["auto_start"], start_ambient_hot: ["auto_start"], meat_hot: ["auto_start", "start_meat_hot"], ambient_hot: ["auto_start", "start_ambient_hot"],
   end_cold: ["auto_end"], cold: ["auto_end", "end_cold"], cold_for: ["auto_end", "end_cold"],
   end_silent: ["auto_end"], silent_end: ["auto_end", "end_silent"], end_outage: ["auto_end"], outage_end: ["auto_end", "end_outage"],
   end_no_alarm: ["auto_end"], no_alarm_end: ["auto_end", "end_no_alarm"], rate_per: ["show_rate"],
 };
+/* And unless these alerts are on. */
+const ALERT_OF = { almost_degrees: "alert_almost_done", warm_at: "alert_hot_no_alarm" };
 const OUTAGE = 900000; // a longer time between two readings isn't drawn across
 /* Each chart has its own of the first, and both share the others. Names and explanations of all
    settings come from texts.py. */
@@ -648,16 +650,16 @@ class CookManagerCard extends HTMLElement {
     ui.settings = this._sheet("Settings",
       el("div", { className: "group" }, ...all("layout"), el("p", {}, "Each chart and the probes have their own settings, behind the cog above them.")),
       this._section("Alerts", "bell-outline",
-        title("Phones that get alerts"), ...phones, ui.noPhones, ui.more.node,
-        title("Temperature"), el("p", {}, LEVELS_HELP), ...all("alert_meat", "alert_ambient", "alert_almost_done", "almost_degrees", "raise_by", "alert_hot_no_alarm"),
+        title("Phones that get alerts"), ...phones, ui.noPhones, ui.more.node, ...all("critical_volume"),
+        title("Food"), el("p", {}, LEVELS_HELP), ...all("alert_hot_no_alarm", "warm_at", "alert_almost_done", "almost_degrees", "alert_meat", "raise_by"),
+        title("Ambient"), ...all("alert_ambient", "warning_zone"),
         title("Reminders"), ...all("reminders", "reminder_every", "ambient_reminder_every"),
-        title("Connection"), ...all("alert_probe_silent", "alert_gateway", "gateway_after", "alert_mode"),
+        title("Connection"), ...all("alert_probe_silent", "alert_mode", "alert_gateway", "gateway_after"),
         title("Battery"), ...all("alert_battery", "battery_low"),
         title("Cook"), ...all("alert_cook_ended", "alert_cook_resumed"),
-        title("Sound"), ...all("critical_volume"),
         title("Warnings on this card"), ...all("warn_phones", "warn_polling")),
-      this._section("Cooks starting and ending", "clock-outline", title("Starting"), ...all("auto_start", "start_armed", "start_meat_hot", "meat_hot", "start_ambient_hot", "ambient_hot"),
-        title("Ending"), ...all("auto_end", "end_cold", "cold", "cold_for", "end_silent", "silent_end", "end_outage", "outage_end", "end_no_alarm", "no_alarm_end")),
+      this._section("Automatic starting and ending cooks", "clock-outline", title("Automatic starting"), ...all("auto_start", "start_armed", "start_meat_hot", "meat_hot", "start_ambient_hot", "ambient_hot"),
+        title("Automatic ending"), ...all("auto_end", "end_no_alarm", "no_alarm_end", "end_cold", "cold", "cold_for", "end_silent", "silent_end", "end_outage", "outage_end")),
       this._section("Demo probes", "flask-outline", this._row(["Show 5 demo probes", "Made-up probes with readings that go up and down, to try this card before you set up your own, or with more of them. Their alarms work, but they only alert phones if you turn that on behind the probes' cog. Arming one of their alarms starts a cook like any other. Turning this off removes them."],
         () => (this._settings?.demo_probes == null ? null : { what: "switch", value: this._settings.demo_probes }),
         (v, bad) => this._demo(v, bad)), el("p", { className: "stay" }, "They take a moment to load. This window may close while they do.")));
@@ -673,11 +675,11 @@ class CookManagerCard extends HTMLElement {
         el("p", {}, "Clear a name to get the first one back. To move a probe, drag its tile. On a touchscreen, hold it for a moment first.")),
       this._section("Type, color and alerts", "thermometer-probe", ...probes.flatMap((p) => [el("h4", {}, dot(p.color), p.name), this._probeRow(p, "role", ["meat", "ambient"]), this._probeRow(p, "color", Object.keys(COLORS)),
         this._entityRow(p.notifications, this._text("probe", "notifications")), this._limitRow(p), this._probeRow(p, "limit_alert", LEVELS, "critical")])),
+      this._section("Lost contact", "signal-off", this._buildDrops(probes)),
       this._section("Presets", "star", title("Food"), el("p", {}, PRESETS_HELP), ...this._ownPresets("presets", "Target"),
         ...(ambient ? [title("Ambient"), el("p", {}, AMBIENT_HELP), ...this._ownPresets("ambient_presets", "Temp"), ...all("ambient_margin")] : [])),
-      this._section("Lost contact", "signal-off", this._buildDrops(probes)),
       this._section("Rate of rise", "trending-up", ...all("show_rate", "rate_per", "rate_window")),
-      this._section("Display and targets", "tune", ...all("show_battery", "whole_degrees", "fine_steps", "max_target"), ...(ambient ? all("warning_zone") : [])));
+      this._section("Display and targets", "tune", ...all("show_battery", "whole_degrees", "fine_steps", "max_target")));
   }
   /* A probe's battery. On its tile it may only show when it's low. */
   _battery(p, always = false) {
@@ -738,7 +740,7 @@ class CookManagerCard extends HTMLElement {
     return row.node;
   }
   _settingRow(key) {
-    return this._row(this._text("settings", key), () => (key === "almost_degrees" && this._setting("alert_almost_done") === "off" || NEEDS[key]?.some((k) => this._setting(k) === false) ? null : this._settings?.settings[key]), (v, bad) => this._change({ [key]: v }, bad));
+    return this._row(this._text("settings", key), () => (this._setting(ALERT_OF[key]) === "off" || NEEDS[key]?.some((k) => this._setting(k) === false) ? null : this._settings?.settings[key]), (v, bad) => this._change({ [key]: v }, bad));
   }
   /* Near alarms needs a low and a high one, which only ambient probes have. */
   _ranges(role) { return ["fit", ...(role === "ambient" ? ["alarms"] : []), "fixed"]; }

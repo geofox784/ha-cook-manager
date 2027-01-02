@@ -135,7 +135,8 @@ class Manager:
             if role is Role.AMBIENT:
                 probe.high.target, probe.low.target = 300.0, 175.0
             if sub.data.get(CONF_DEMO):  # stays off phones, and doesn't start a cook by itself
-                probe.demo, probe.notify, probe.start_ready = True, False, False
+                probe.demo, probe.notify = True, False
+                probe.start_ready = probe.warm_ready = False
             entity_id = sub.data[CONF_TEMPERATURE]
             # Probes added before 0.1.3 have no choice saved, so they get the rated limit
             # An RFX MEAT ships in 3° mode. What it's really set to can't be read

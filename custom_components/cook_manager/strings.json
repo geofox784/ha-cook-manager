@@ -321,6 +321,9 @@
       },
       "ambient_chart_step": {
         "name": "Ambient chart: temperature lines, every"
+      },
+      "warm_at": {
+        "name": "Alert: warming up at"
       }
     },
     "sensor": {

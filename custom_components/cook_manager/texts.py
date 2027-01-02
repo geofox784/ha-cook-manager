@@ -29,7 +29,7 @@ SETTINGS: dict[str, tuple[str, str]] = {
     ),
     "alert_hot_no_alarm": (
         "Probe warming up with no alarm set",
-        "Comes when a food probe is heating up and has no alarm, and offers to set one.",
+        "Comes when a food probe with no armed alarm gets warm, and offers to set one.",
     ),
     "reminders": (
         "Alarm triggered reminders",
@@ -46,13 +46,18 @@ SETTINGS: dict[str, tuple[str, str]] = {
         "when it's back in range.",
     ),
     "raise_by": (
-        "Raise button",
-        "How much the raise button on a food alert adds to the target.",
+        "Notification raise button",
+        "How much the raise button on a food notification adds to the target.",
+    ),
+    "warm_at": (
+        "Probe counts as warming up at",
+        "Above this temperature, a food probe with no armed alarm gets the alert about "
+        "warming up. It comes again only after the probe has cooled down.",
     ),
     "alert_probe_silent": (
         "Probe stopped reporting",
-        "Only for probes with an armed alarm. Each probe has its own time, behind the cog "
-        "above the probes on the card or as Dropout alert on its device page.",
+        "Only for probes with an armed alarm. Lost contact, in probe settings, sets how "
+        "long a probe may be silent.",
     ),
     "alert_gateway": (
         "Gateway lost",
@@ -118,8 +123,7 @@ SETTINGS: dict[str, tuple[str, str]] = {
     ),
     "meat_hot": (
         "Food counts as cooking at",
-        "Starts a cook if a probe goes above this temperature. If the probe has no armed "
-        "alarm, you're asked first.",
+        "Starts a cook if a food probe with an armed alarm goes above this temperature.",
     ),
     "start_ambient_hot": (
         "Start when the ambient temp gets hot",
@@ -349,7 +353,7 @@ PROBE: dict[str, tuple[str, str]] = {
     ),
     "dropout_alert": (
         "Dropout alert",
-        "How long the probe may be silent before you're told. Choose the mode that the "
+        "Sets how long the probe may be silent before you're told. Choose the mode that the "
         "probe is set to in the ThermoWorks app, or Custom for your own time. Only probes "
         "with an armed alarm alert.",
     ),

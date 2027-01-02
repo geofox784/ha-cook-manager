@@ -148,6 +148,9 @@
       },
       "ambient_chart_step": {
         "default": "mdi:chart-line"
+      },
+      "warm_at": {
+        "default": "mdi:bell-cog-outline"
       }
     },
     "sensor": {

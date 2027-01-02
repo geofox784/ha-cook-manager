@@ -108,6 +108,7 @@ class Settings:
     alert_ambient: Level = _alert()
     alert_almost_done: Level = _alert()
     alert_hot_no_alarm: Level = _alert()
+    warm_at: float = _setting(100.0, What.TEMPERATURE, 50, 300)  # with no alarm set
     alert_probe_silent: Level = _alert()
     alert_gateway: Level = _alert()
     alert_cook_ended: Level = _alert()
@@ -336,6 +337,8 @@ def load(settings: Settings, saved: dict[str, Any]) -> Settings:
     for role in ("meat", "ambient"):
         if saved.get(f"{role}_chart_range") == "readings":  # until 0.1.11
             saved[f"{role}_chart_range"] = Range.FIT
+    if "meat_hot" in saved and "warm_at" not in saved:  # until 0.1.12 they were one
+        saved["warm_at"] = saved["meat_hot"]
     usual = Settings()
     for key in ("chart_time", "chart_time_every", "chart_lines", "chart_line_every"):
         # until 0.1.9 each chart had its own, so keep one that was changed
