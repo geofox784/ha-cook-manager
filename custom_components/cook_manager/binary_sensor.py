@@ -90,6 +90,14 @@ class _Triggered(ProbeEntity, BinarySensorEntity):
         """Return the state."""
         return self._alarm.triggered
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Tell the dashboard card when the wait in the warning zone is over."""
+        until = self.engine.zone_until(self.probe, self._alarm, self.manager.now())
+        if until is None:
+            return {}
+        return {"zone_until": dt_util.utc_from_timestamp(until).isoformat()}
+
 
 class HighTriggered(_Triggered):
     """Whether the high alarm is going off."""

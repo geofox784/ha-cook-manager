@@ -17,7 +17,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 
-from . import test_probes
+from . import demo_probes
 from .const import (
     COLORS,
     CONF_COLOR,
@@ -37,7 +37,7 @@ from .settings import Level, What, from_shown
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands."""
-    for command in (subscribe, change, change_probe, add_phone, use_test_probes):
+    for command in (subscribe, change, change_probe, add_phone, use_demo_probes):
         websocket_api.async_register_command(hass, command)
 
 
@@ -70,7 +70,7 @@ def subscribe(
         manager = running_manager(hass)
         settings = manager.describe_settings() if manager else None
         if settings and not connection.user.is_admin:
-            del settings["more_phones"], settings["test_probes"]  # only for administrators
+            del settings["more_phones"], settings["demo_probes"]  # only for administrators
         connection.send_message(websocket_api.event_message(msg["id"], settings))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, send)
@@ -172,16 +172,16 @@ def add_phone(
 
 
 @websocket_api.websocket_command({
-    vol.Required("type"): "cook_manager/test_probes",
+    vol.Required("type"): "cook_manager/demo_probes",
     vol.Required("on"): bool,
 })
 @websocket_api.require_admin
 @callback
-def use_test_probes(
+def use_demo_probes(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Add made-up probes, or remove them."""
     if (manager := _allowed(hass, connection, msg)) is None:
         return
-    (test_probes.add if msg["on"] else test_probes.remove)(hass, manager.entry)
+    (demo_probes.add if msg["on"] else demo_probes.remove)(hass, manager.entry)
     connection.send_result(msg["id"])

@@ -20,7 +20,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.cook_manager import test_probes
+from custom_components.cook_manager import demo_probes
 from custom_components.cook_manager.const import DOMAIN
 from custom_components.cook_manager.diagnostics import async_get_config_entry_diagnostics
 from custom_components.cook_manager.settings import RULES
@@ -195,7 +195,7 @@ async def test_real_docked_probe_is_not_current(kitchen):
 
 async def test_critical_alerts_are_optional(kitchen):
     k = kitchen
-    await k.do("turn_on", "switch.cook_manager_critical_food_and_smoker_alarms")
+    await k.do("turn_on", "switch.cook_manager_critical_food_and_ambient_alarms")
     await k.do("set_value", "number.red_high_target", value=150)
     await k.run(2, red=135)
     await k.run(2, red=151)
@@ -528,13 +528,13 @@ async def test_probe_limit_checks_the_hottest_sensor(hass, freezer):
     k.temp("sensor.red_alarm", 500)
     k.temp("sensor.red_tip", 211)
     await k.run(1, red=90)
-    assert k.titles == [] and k.state("binary_sensor.red_too_hot") == "off"
+    assert k.titles == [] and k.state("binary_sensor.red_max_temperature_exceeded") == "off"
     k.temp("sensor.red_tip", 214)
     await hass.async_block_till_done()
-    assert k.titles == ["Red is too hot for the probe"] and k.state(ACTIVE) == "off"
+    assert k.titles == ["Red: max temperature exceeded"] and k.state(ACTIVE) == "off"
     assert k.phone[0].data["data"]["push"]["interruption-level"] == "critical"
-    assert k.state("binary_sensor.red_too_hot") == "on"
-    assert k.state("binary_sensor.pit_too_hot") == "unknown"
+    assert k.state("binary_sensor.red_max_temperature_exceeded") == "on"
+    assert k.state("binary_sensor.pit_max_temperature_exceeded") == "unknown"
 
     red = next(s for s in k.entry.subentries.values() if s.title == "Red")
     flows = hass.config_entries.subentries
@@ -549,7 +549,7 @@ async def test_probe_limit_checks_the_hottest_sensor(hass, freezer):
     await hass.async_block_till_done()
     red = k.entry.subentries[red.subentry_id]
     assert red.data["max_temperature"] is None and red.data["limit_alert"] == "regular"
-    assert k.state("binary_sensor.red_too_hot") == "unknown"
+    assert k.state("binary_sensor.red_max_temperature_exceeded") == "unknown"
 
 
 async def test_rfx_meat_starts_in_3_degree_mode(hass, freezer):
@@ -575,7 +575,7 @@ async def test_setup_asks_for_each_probes_limit(hass, freezer):
     assert pit.data["max_temperature"] is None
     hass.states.async_set("sensor.red_tip", "101", {"unit_of_measurement": "°C"})
     await hass.async_block_till_done()
-    assert hass.states.get("binary_sensor.red_too_hot").state == "on"
+    assert hass.states.get("binary_sensor.red_max_temperature_exceeded").state == "on"
 
 
 async def test_settings_are_kept(kitchen):
@@ -625,7 +625,7 @@ async def test_card_reads_and_changes_settings(kitchen, card):
         "alert_meat": "critical", "critical_volume": 50, "raise_by": 2, "max_target": 900,
         "reminder_every": 7}))["success"]
     assert card.value("alert_meat") == "critical"
-    assert k.state("switch.cook_manager_critical_food_and_smoker_alarms") == "off"  # smoker
+    assert k.state("switch.cook_manager_critical_food_and_ambient_alarms") == "off"  # ambient
     assert float(k.state("number.cook_manager_food_reminder_interval")) == 7
     assert k.hass.states.get("number.red_high_target").attributes["max"] == 900
     await k.do("set_value", "number.red_high_target", value=150)
@@ -642,7 +642,7 @@ async def test_card_reads_and_changes_settings(kitchen, card):
 
 async def test_settings_entities_and_the_gear_agree(kitchen, card):
     k = kitchen
-    await k.do("turn_on", "switch.cook_manager_critical_food_and_smoker_alarms")
+    await k.do("turn_on", "switch.cook_manager_critical_food_and_ambient_alarms")
     await k.do("turn_off", "switch.cook_manager_almost_done_alert")
     await k.do("set_value", "number.cook_manager_almost_done_alert_degrees", value=6)
     assert (await card.ask("settings/change", changes={}))["success"]
@@ -650,7 +650,7 @@ async def test_settings_entities_and_the_gear_agree(kitchen, card):
         "critical", "critical", "off"]
     assert card.value("almost_degrees") == 6
     await card.ask("settings/change", changes={"alert_ambient": "off"})
-    await k.do("turn_off", "switch.cook_manager_critical_food_and_smoker_alarms")
+    await k.do("turn_off", "switch.cook_manager_critical_food_and_ambient_alarms")
     await card.ask("settings/change", changes={})
     assert (card.value("alert_meat"), card.value("alert_ambient")) == ("regular", "off")
 
@@ -689,7 +689,9 @@ async def test_phone_switches(kitchen):
     assert er.async_get(k.hass).async_get(phone) is None
 
 
-async def test_too_hot_alert_can_be_changed_without_a_reload(hass, freezer, hass_ws_client):
+async def test_max_temperature_alert_can_be_changed_without_a_reload(
+    hass, freezer, hass_ws_client
+):
     add_rfx_meat(hass)
     k = await Kitchen(hass, freezer).start()
     card = Card(await hass_ws_client(hass))
@@ -712,10 +714,10 @@ async def test_too_hot_alert_can_be_changed_without_a_reload(hass, freezer, hass
     await hass.async_block_till_done()
     k.temp(PIT, 501)
     await hass.async_block_till_done()
-    assert k.titles[-1] == "Pit is too hot for the probe"
+    assert k.titles[-1] == "Pit: max temperature exceeded"
     assert (await card.ask("probe/change", device_id=pit, max_temperature=None))["success"]
     await hass.async_block_till_done()
-    assert k.state("binary_sensor.pit_too_hot") == "unknown"
+    assert k.state("binary_sensor.pit_max_temperature_exceeded") == "unknown"
 
 
 async def test_a_probe_can_be_hidden_in_the_chart(kitchen, card):
@@ -758,7 +760,7 @@ def test_the_card_explains_every_setting():
     rows = set(re.findall(r'"(\w+)"', " ".join(re.findall(r"\ball\(([^)]*)\)", source))))
     charts = {key for key in RULES if "chart_" in key}
     same = {key.split("_chart_")[1] for key in charts if "_chart_" in key}
-    assert named == rows == set(RULES) - {"presets", "smoker_presets", "probe_order"} - charts
+    assert named == rows == set(RULES) - {"presets", "ambient_presets", "probe_order"} - charts
     chart = source.split("const CHART_TEXT = {")[1].split("\n};")[0]
     assert set(re.findall(r"^  (\w+): \[", chart, re.M)) == same
     shared = source.split("const CHARTS_TEXT = {")[1].split("\n};")[0]
@@ -884,27 +886,27 @@ async def test_card_hears_about_the_polling_interval(kitchen, card):
     assert (await card.client.receive_json())["event"]["polling"] is None
 
 
-async def test_test_probes_come_and_go(kitchen, card):
+async def test_demo_probes_come_and_go(kitchen, card):
     k = kitchen
-    assert card.settings[-1]["test_probes"] is False
+    assert card.settings[-1]["demo_probes"] is False
     before = set(k.hass.states.async_entity_ids())
-    assert (await card.ask("test_probes", on=True))["success"]
+    assert (await card.ask("demo_probes", on=True))["success"]
     await k.hass.async_block_till_done()
     await k.run(1)
     assert len(k.entry.subentries) == 7
-    assert k.state("binary_sensor.test_smoker_connected") == "on"
+    assert k.state("binary_sensor.demo_ambient_connected") == "on"
     described = k.entry.runtime_data.describe_settings()["probes"].values()
     batteries = [p["battery"] for p in described]
     assert batteries.count(None) == 2  # the sources of Red and Pit have no device
     assert sorted(int(k.state(b)) for b in batteries if b) == [5, 20, 35, 60, 100]
-    assert 149 < float(k.state("sensor.cook_manager_test_probe_1")) < 206
+    assert 149 < float(k.state("sensor.cook_manager_demo_probe_1")) < 206
     assert k.state(ACTIVE) == "off" and k.titles == []
-    tests = [i for i, s in k.entry.subentries.items() if s.data.get("test")]
+    tests = [i for i, s in k.entry.subentries.items() if s.data.get("demo")]
     assert not {i for _, i in ir.async_get(k.hass).issues} & {f"missing_{i}" for i in tests}
-    await k.do("set_value", "number.test_chicken_high_target", value=100)
-    assert k.state("binary_sensor.test_chicken_high_alarm_triggered") == "on" and k.titles == []
+    await k.do("set_value", "number.demo_chicken_high_target", value=100)
+    assert k.state("binary_sensor.demo_chicken_high_alarm_triggered") == "on" and k.titles == []
     await k.do("press", "button.cook_manager_cook_end")
-    test_probes.remove(k.hass, k.entry)
+    demo_probes.remove(k.hass, k.entry)
     await k.hass.async_block_till_done()
     assert set(k.hass.states.async_entity_ids()) - {GATEWAY} == before
 
@@ -937,3 +939,36 @@ async def test_low_battery_alerts(hass, freezer):
     k.entry.runtime_data.engine.low_batteries.clear()
     await k.run(1, red=70, pit=70)
     assert len(k.titles) == 2
+
+
+async def test_test_probes_of_0_1_11_become_demo_probes(hass, freezer):
+    k = Kitchen(hass, freezer)
+    k.entry = MockConfigEntry(domain=DOMAIN, title="Cook Manager", subentries_data=[
+        ConfigSubentryData(
+            data={"temperature_entity": f"sensor.cook_manager_test_probe_{n}", "role": "meat",
+                  "color": "red", "max_temperature": None, "test": n},
+            subentry_type="probe", title="Test ribs", unique_id=f"t{n}") for n in (1, 2)])
+    await k.start()
+    subs = k.entry.subentries.values()
+    assert len(subs) == 5 and all(s.data["demo"] and s.title.startswith("Demo ") for s in subs)
+    assert len(k.entry.runtime_data.engine.probes) == 5
+    assert float(k.state("sensor.cook_manager_demo_probe_1")) > 100
+
+
+async def test_card_gets_the_countdown_and_the_gateway_device(hass, freezer):
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("other", "gateway")})
+    er.async_get(hass).async_get_or_create(
+        "sensor", "other", "g", suggested_object_id=GATEWAY.split(".")[1], device_id=device.id)
+    k = await Kitchen(hass, freezer).start()
+    assert k.entry.runtime_data.describe_settings()["gateway_device"] == device.id
+    await k.run(1, pit=250)
+    await k.do("turn_on", "switch.pit_high_alarm")
+    sensor = "binary_sensor.pit_high_alarm_triggered"
+    await k.run(1, pit=290)
+    until = dt_util.parse_datetime(hass.states.get(sensor).attributes["zone_until"])
+    assert 120 <= (until - dt_util.utcnow()).total_seconds() <= 180
+    await k.run(4, pit=290)
+    assert k.state(sensor) == "on" and "zone_until" not in hass.states.get(sensor).attributes

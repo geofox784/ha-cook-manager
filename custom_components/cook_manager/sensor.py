@@ -10,10 +10,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_COLOR, CONF_ROLE, CONF_TEMPERATURE, CONF_TEST
+from .const import CONF_COLOR, CONF_DEMO, CONF_ROLE, CONF_TEMPERATURE
+from .demo_probes import DemoBattery, DemoReading
 from .entity import CookEntity, ProbeEntity
 from .manager import CookManagerEntry
-from .test_probes import TestBattery, TestReading
 
 
 async def async_setup_entry(
@@ -27,10 +27,10 @@ async def async_setup_entry(
             RateOfRise(manager, probe_id, "rate_of_rise"),
             RateOfRisePerMinute(manager, probe_id, "rate_of_rise_minute"),
         ]
-        if sub.data.get(CONF_TEST):
-            reading = TestReading(manager, probe_id, "test_reading")
+        if sub.data.get(CONF_DEMO):
+            reading = DemoReading(manager, probe_id, "demo_reading")
             reading.entity_id = sub.data[CONF_TEMPERATURE]
-            sensors += [reading, TestBattery(manager, probe_id, "test_battery")]
+            sensors += [reading, DemoBattery(manager, probe_id, "demo_battery")]
         async_add_entities(sensors, config_subentry_id=probe_id)
 
 

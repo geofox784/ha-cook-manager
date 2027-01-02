@@ -19,7 +19,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from . import websocket
+from . import demo_probes, websocket
 from .const import DOMAIN, ISSUE_POLLING, PLATFORMS, SIGNAL_SETTINGS, VERSION
 from .engine import Role
 from .manager import CookManagerEntry, Manager, running_manager
@@ -85,6 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: CookManagerEntry) -> boo
     old = registry.async_get_entity_id("select", DOMAIN, f"{entry.entry_id}_polling_mode")
     if old:  # the polling modes of 0.1.0 and 0.1.1
         registry.async_remove(old)
+    demo_probes.update(hass, entry)
     entry.runtime_data = manager = Manager(hass, entry)
     await manager.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

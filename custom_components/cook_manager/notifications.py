@@ -186,8 +186,8 @@ class Notifications:
                 )
             case Kind.TOO_HOT:
                 return (
-                    f"{name} is too hot for the probe",
-                    f"Its hottest sensor is at {show(note.value)}, and its limit is "
+                    f"{name}: max temperature exceeded",
+                    f"The probe's hottest sensor is at {show(note.value)}, and it can take "
                     f"{show(note.target)}. Move it somewhere cooler to avoid damage.",
                     [],
                 )

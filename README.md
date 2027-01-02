@@ -60,7 +60,7 @@ percentage. *Always show battery level*, behind the probes' gear, also shows it 
 a ? while the probe isn't reporting. This needs a battery sensor in Home Assistant. A probe that is
 wired to a gateway shows the gateway's battery.
 
-The cog above the probes has everything about them: names, colors, presets, lost contact and what
+The cog above the probes has everything about them: names, battery levels, colors, presets, lost contact and what
 the tiles show. Change a name there, for example to *Chicken*, and alerts and Home Assistant use
 it too. Clear it to get the first name back. Drag a tile to move it; on a touchscreen, hold it for
 a moment first. On a phone, a row above the charts shows all current temperatures.
@@ -71,11 +71,11 @@ target. A triggered alarm turns its probe red. A probe that stopped reporting sh
 of a number, with when it was last seen. The card follows Home Assistant's light or dark theme.
 
 The button beside the gear at the top puts the charts above or beside the probes on a wide screen.
-Lines under it warn you when nobody gets alerts, or when ThermoWorks isn't polled every 30 seconds.
-Close one with its ×, and turn it back on under *Alerts* in the settings.
+Lines under it warn you when there's no contact with the gateway, when nobody gets alerts, or when ThermoWorks isn't polled every 30 seconds.
+Close one of the last two with its ×, and turn it back on under *Alerts* in the settings.
 
 The gear at the top has the settings for the layout, alerts and cooks, and adds phones. Every
-setting has an ⓘ that explains it. They are saved in the integration, so they apply on all devices
+setting has an ⓘ that explains it, and the box at the top of each settings window searches them. They are saved in the integration, so they apply on all devices
 and when no dashboard is open. *Configure* has the rest of the setup: the gateway, the polling
 interval and removing phones.
 
@@ -96,18 +96,18 @@ These are the defaults. The gear can change the temperatures and times.
 | **Setting a target** | arms the alarm, for one probe or for all food probes |
 | **A food alarm triggers** | when a current reading reaches its target, whether or not a cook is running, and even if that happened during an outage or restart. Arming it at or below the current reading triggers it at once |
 | **Its alert** | can end the cook, raise the target by 5 °F (3 °C) or disarm the alarm |
-| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and smoker alarms each have their own time |
+| **Reminders** | repeat every 5 minutes until you use one of those buttons, or do the same on the card. Food and ambient alarms each have their own time |
 | **"Almost done"** | comes 10 °F before a food probe's target |
-| **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off behind the probes' cog. Its reminders stop when the temperature is back out of the zone |
+| **An ambient alarm triggers** | at once when the reading reaches its limit, or after 3 minutes in a row in the warning zone, which is the last 25 °F before it. The probe's tile counts down that time. The chart shades the zone and draws a dashed line at the limit. Change the zone with the button next to each ambient alarm on the card, or turn all zones off behind the probes' cog. Its reminders stop when the temperature is back out of the zone |
 | **Low alarms** | are only for ambient probes, and wait until the probe has been above the warning zone. An armed low alarm has to be below an armed high one |
-| **"Too hot for the probe"** | comes when any sensor in a probe reaches the probe's own maximum, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
+| **"Max temperature exceeded"** | comes when any sensor in a probe reaches the max temperature of the device itself, with or without an alarm or a cook. For an RFX MEAT that is 212 °F unless you change it |
 | **Rate of rise** | is a trend line over 10 minutes, and unknown until there is enough good data. There is a sensor for the rate per hour and one per minute |
 
 ### Alerts
 
 Each kind of alert can be **Off**, **Regular** or **Critical**. Regular follows the phone's own
 sound settings. Critical sounds even when the phone is silenced or in Do Not Disturb. Everything
-starts as Regular, except "too hot for the probe", which is Critical and can be set for each probe.
+starts as Regular, except "max temperature exceeded", which is Critical and can be set for each probe.
 
 Turning off "Cook automatically ended" only hides that message. Cooks still end by themselves
 unless you turn that off too, and the card still has *Undo*.
@@ -126,7 +126,7 @@ minimums from
 and higher ones that are usual for barbecue cuts. Rare to medium steak is below the 145 °F that
 FoodSafety.gov advises.
 
-The star on an ambient probe's tile lists smoker temperatures. Picking 250 °F sets and arms the
+The star on an ambient probe's tile lists ambient temperatures. Picking 250 °F sets and arms the
 high alarm at 300 °F and the low alarm at 200 °F. You can add your own behind the probes' cog, and
 change how far the alarms are from them. The built-in ones follow [Smoked BBQ Source's
 chart](https://www.smokedbbqsource.com/smoking-times-temperatures).
@@ -155,7 +155,7 @@ out how long to wait from how often the gateway reports, or you can enter a time
 
 ### Automations
 
-Each probe has a *High alarm triggered* and a *Too hot* binary sensor, and ambient probes also
+Each probe has a *High alarm triggered* and a *Max temperature exceeded* binary sensor, and ambient probes also
 have *Low alarm triggered*. Use them to switch on lights, speakers or a siren. A triggered
 sensor stays on until the alarm is dealt with, even if the probe's notifications are off.
 
@@ -194,11 +194,12 @@ data:
   temperature: 203
 ```
 
-### Test probes
+### Demo probes
 
-*Test probes* in the settings adds five made-up probes, to see how the card works with more of them.
-They don't alert phones unless you turn that on. Turning them off removes them. They will go before
-the first real release.
+*Demo probes* in the settings adds five made-up probes, to try the card before you set up your own or
+to see how it works with more of them. They don't alert phones unless you turn that on, don't start a
+cook until you arm one of their alarms, and don't keep a cook with real probes from ending. Turning
+them off removes them.
 
 ## Problems
 

@@ -19,12 +19,12 @@
       "limit": {
         "title": "Temperature limit of {name}",
         "data": {
-          "max_temperature": "Probe's maximum temperature",
-          "limit_alert": "Alert when the probe is over its maximum"
+          "max_temperature": "Max device temperature",
+          "limit_alert": "Max temperature exceeded alert"
         },
         "data_description": {
           "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. Leave it empty for no alert. An RFX MEAT is rated for 212 °F (100 °C) inside the food.",
-          "limit_alert": "This alert protects the probe and is separate from your food and smoker alarms. Critical sounds even when your phone is silenced or in Do Not Disturb. Regular follows the phone's own sound settings. The cog above the probes on the card can change this too."
+          "limit_alert": "This alert protects the probe and is separate from your food and ambient alarms. Critical sounds even when your phone is silenced or in Do Not Disturb. Regular follows the phone's own sound settings. The cog above the probes on the card can change this too."
         }
       }
     }
@@ -60,14 +60,14 @@
             "temperature_entity": "Temperature sensor",
             "role": "What it measures",
             "color": "Color",
-            "max_temperature": "Probe's maximum temperature",
-            "limit_alert": "Alert when the probe is over its maximum"
+            "max_temperature": "Max device temperature",
+            "limit_alert": "Max temperature exceeded alert"
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
             "role": "Ambient probes also get a low alarm. They start a cook by themselves when they get hot. The cog above the probes on the card can switch this too.",
             "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. If you leave it empty, an RFX MEAT gets its rated 212 °F (100 °C) and other probes get no alert.",
-            "limit_alert": "This alert protects the probe and is separate from your food and smoker alarms. Critical sounds even when your phone is silenced or in Do Not Disturb. Regular follows the phone's own sound settings. The cog above the probes on the card can change this too."
+            "limit_alert": "This alert protects the probe and is separate from your food and ambient alarms. Critical sounds even when your phone is silenced or in Do Not Disturb. Regular follows the phone's own sound settings. The cog above the probes on the card can change this too."
           }
         },
         "reconfigure": {
@@ -77,14 +77,14 @@
             "temperature_entity": "Temperature sensor",
             "role": "What it measures",
             "color": "Color",
-            "max_temperature": "Probe's maximum temperature",
-            "limit_alert": "Alert when the probe is over its maximum"
+            "max_temperature": "Max device temperature",
+            "limit_alert": "Max temperature exceeded alert"
           },
           "data_description": {
             "temperature_entity": "For an RFX MEAT, choose channel 0, the coldest of its four sensors.",
             "role": "Ambient probes also get a low alarm. They start a cook by themselves when they get hot. The cog above the probes on the card can switch this too.",
             "max_temperature": "The most the probe itself can take, not the food. You get an alert when any of its sensors reaches it. Leave it empty for no alert. An RFX MEAT is rated for 212 °F (100 °C) inside the food.",
-            "limit_alert": "This alert protects the probe and is separate from your food and smoker alarms. Critical sounds even when your phone is silenced or in Do Not Disturb. Regular follows the phone's own sound settings. The cog above the probes on the card can change this too."
+            "limit_alert": "This alert protects the probe and is separate from your food and ambient alarms. Critical sounds even when your phone is silenced or in Do Not Disturb. Regular follows the phone's own sound settings. The cog above the probes on the card can change this too."
           }
         }
       },
@@ -97,7 +97,7 @@
     "role": {
       "options": {
         "meat": "Food",
-        "ambient": "Ambient air (smoker or oven)"
+        "ambient": "Ambient air"
       }
     },
     "color": {
@@ -190,9 +190,9 @@
         }
       },
       "too_hot": {
-        "name": "Too hot",
+        "name": "Max temperature exceeded",
         "state": {
-          "on": "Too hot",
+          "on": "Exceeded",
           "off": "OK"
         }
       }
@@ -253,16 +253,16 @@
       "rate_of_rise_minute": {
         "name": "Rate of rise per minute"
       },
-      "test_reading": {
-        "name": "Test reading"
+      "demo_reading": {
+        "name": "Demo reading"
       },
-      "test_battery": {
-        "name": "Test battery"
+      "demo_battery": {
+        "name": "Demo battery"
       }
     },
     "switch": {
       "critical_alerts": {
-        "name": "Critical food and smoker alarms"
+        "name": "Critical food and ambient alarms"
       },
       "in_use": {
         "name": "In use"
