@@ -1,5 +1,6 @@
 /* Cook Manager card. No dependencies, no build step. One layout that adapts to its own width. */
-const VERSION = "0.1.16"; // keep in step with const.py
+const VERSION = "0.1.17"; // keep in step with const.py
+const REPOSITORY = "1519044690"; // Cook Manager's id on GitHub, which the Marketplace and HACS use too
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
 const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--cook-manager-black)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
 const STORE = "cook-manager-card-times";
@@ -683,9 +684,14 @@ class CookManagerCard extends HTMLElement {
       this._section("Demo probes", "flask-outline", this._row(["Show 5 demo probes", "Made-up probes with readings that go up and down, to try this card before you set up your own, or with more of them. Their alarms work, but they only alert phones if you turn that on behind the probes' cog. Arming one of their alarms starts a cook like any other. Turning this off removes them."],
         () => (this._settings?.demo_probes == null ? null : { what: "switch", value: this._settings.demo_probes }),
         (v, bad) => this._demo(v, bad)), el("p", { className: "stay" }, "They take a moment to load. This window may close while they do.")),
-      ui.version = el("p", { className: "version" }));
+      el("p", { className: "version" }, ui.version = el("span"), ui.store = el("button", { className: "link", onclick: () => {
+        ui.settings.dialog.close();
+        this._go(`/${this._store()}/repository/${REPOSITORY}`);
+      } })));
     ui.settings.sheet.querySelector("details").open = true;
   }
+  /* The panel with Cook Manager's updates: part of Home Assistant since 2027.1, and HACS before. */
+  _store() { return this._hass.user?.is_admin ? ["marketplace", "hacs"].find((name) => this._hass.panels?.[name]) : null; }
   _demo(on, bad) { return this._save(this._hass.callWS({ type: "cook_manager/demo_probes", on }), bad); }
   /* The cog above the probes. */
   _buildSetup(probes) {
@@ -1135,6 +1141,9 @@ class CookManagerCard extends HTMLElement {
     ui.none.node.hidden = probes.length > 0;
     const installed = this._settings?.version;
     setText(ui.version, !installed || installed === VERSION ? `Cook Manager ${VERSION}` : `This page runs Cook Manager ${VERSION}, and Home Assistant runs ${installed}.`);
+    const store = this._store();
+    ui.store.hidden = !store;
+    setText(ui.store, store === "hacs" ? "Open in HACS" : "Open in Marketplace");
     ui.old.node.hidden = !installed || !older(VERSION, installed);
     setText(ui.old.text, `Cook Manager was updated to ${installed}, but this page still runs ${VERSION}. Press Refresh, or ${!matchMedia("(hover: hover)").matches
       ? "close the app and open it again" : `${/Mac/.test(navigator.platform) ? "Cmd" : "Ctrl"} + Shift + R`}.`);
