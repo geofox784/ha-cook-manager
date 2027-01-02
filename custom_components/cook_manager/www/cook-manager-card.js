@@ -1,5 +1,5 @@
 /* Cook Manager card. No dependencies, no build step. One layout that adapts to its own width. */
-const VERSION = "0.1.15"; // keep in step with const.py
+const VERSION = "0.1.16"; // keep in step with const.py
 const WINDOWS = [[10, "10 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [480, "8 h"], [720, "12 h"]];
 const COLORS = { red: "#e53935", blue: "#1e88e5", green: "#43a047", black: "var(--cook-manager-black)", yellow: "#e0a800", orange: "#f4711f", purple: "#8e4ec6", teal: "#00897b" };
 const STORE = "cook-manager-card-times";
@@ -100,6 +100,7 @@ dialog[open] { display: flex; flex-direction: column; }
 .bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--divider-color); font-size: 18px; font-weight: 600; }
 .sheet { overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
 .sheet > details { border-bottom: 1px solid var(--divider-color); }
+.version { text-align: center; }
 .sheet > details > summary { min-height: 52px; display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
 .sheet > details > summary::after { content: "▾"; margin-left: auto; color: var(--secondary-text-color); }
 .sheet > details[open] > summary::after { transform: rotate(180deg); }
@@ -681,7 +682,8 @@ class CookManagerCard extends HTMLElement {
         title("Automatic ending"), ...all("auto_end", "end_no_alarm", "no_alarm_end", "end_cold", "cold", "cold_for", "end_silent", "silent_end", "end_outage", "outage_end")),
       this._section("Demo probes", "flask-outline", this._row(["Show 5 demo probes", "Made-up probes with readings that go up and down, to try this card before you set up your own, or with more of them. Their alarms work, but they only alert phones if you turn that on behind the probes' cog. Arming one of their alarms starts a cook like any other. Turning this off removes them."],
         () => (this._settings?.demo_probes == null ? null : { what: "switch", value: this._settings.demo_probes }),
-        (v, bad) => this._demo(v, bad)), el("p", { className: "stay" }, "They take a moment to load. This window may close while they do.")));
+        (v, bad) => this._demo(v, bad)), el("p", { className: "stay" }, "They take a moment to load. This window may close while they do.")),
+      ui.version = el("p", { className: "version" }));
     ui.settings.sheet.querySelector("details").open = true;
   }
   _demo(on, bad) { return this._save(this._hass.callWS({ type: "cook_manager/demo_probes", on }), bad); }
@@ -1132,6 +1134,7 @@ class CookManagerCard extends HTMLElement {
     if (device) ui.gatewayLink.href = `/config/devices/device/${device}`;
     ui.none.node.hidden = probes.length > 0;
     const installed = this._settings?.version;
+    setText(ui.version, !installed || installed === VERSION ? `Cook Manager ${VERSION}` : `This page runs Cook Manager ${VERSION}, and Home Assistant runs ${installed}.`);
     ui.old.node.hidden = !installed || !older(VERSION, installed);
     setText(ui.old.text, `Cook Manager was updated to ${installed}, but this page still runs ${VERSION}. Press Refresh, or ${!matchMedia("(hover: hover)").matches
       ? "close the app and open it again" : `${/Mac/.test(navigator.platform) ? "Cmd" : "Ctrl"} + Shift + R`}.`);
